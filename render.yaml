@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: salon-recettes
+    runtime: docker
+    plan: starter
+    region: frankfurt
+    disk:
+      name: salon-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: SALON_SECRET
+        generateValue: true
+      - key: SALON_DB
+        value: /data/salon.sqlite3
+      - key: SALON_TRUST_PROXY
+        value: "1"

@@ -6,7 +6,8 @@ DEBUG = os.getenv("SALON_DEV") == "1"
 SECRET_KEY = os.getenv("SALON_SECRET") or ("local-development-only" if DEBUG else "")
 if not SECRET_KEY:
     raise RuntimeError("Définir SALON_SECRET avant le démarrage.")
-PUBLIC_URL = os.getenv("SALON_URL", "http://localhost:8000" if DEBUG else "").rstrip("/")
+PUBLIC_URL = (os.getenv("SALON_URL") or os.getenv("RENDER_EXTERNAL_URL") or
+              ("http://localhost:8000" if DEBUG else "")).rstrip("/")
 if not DEBUG and not PUBLIC_URL.startswith("https://"):
     raise RuntimeError("SALON_URL doit être une URL HTTPS.")
 from urllib.parse import urlsplit

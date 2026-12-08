@@ -45,3 +45,13 @@ Le tableau de bord du gérant se synchronise toutes les cinq secondes pendant qu
 ## Déploiement avec Docker
 
 Construisez l’image avec `docker build -t salon-recettes .`. Démarrez un conteneur avec les variables de production décrites plus haut, derrière un proxy HTTPS. Montez un volume persistant sous `/data` et définissez `SALON_DB=/data/salon.sqlite3`. Le démarrage applique les migrations. Créez ensuite le premier gérant avec `docker exec -it <conteneur> python manage.py createsuperuser` en utilisant son adresse e-mail comme identifiant et comme adresse de contact.
+
+## Déploiement sur Render
+
+Créez un Blueprint Render à partir du dépôt GitHub privé. Le fichier
+`render.yaml` prévoit un service Starter et un disque persistant de 1 Go.
+Render fournit l’adresse HTTPS et la clé secrète est générée dans le service.
+Une fois le déploiement terminé, créez le compte gérant dans le Shell Render
+avec `python manage.py createsuperuser`. Ajoutez les variables SMTP dans Render
+pour activer les invitations et les réinitialisations par e-mail. Utilisez
+l’adresse publique du service dans les deux interfaces, web et Android.
