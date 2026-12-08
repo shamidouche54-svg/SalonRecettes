@@ -1,0 +1,287 @@
+import hashlib
+import re
+import secrets
+import uuid
+from datetime import date, timedelta
+from decimal import Decimal
+from functools import wraps
+
+import pyotp
+from django.conf import settings
+from django.contrib.auth import authenticate, get_user_model, login, logout, password_validation
+from django.contrib.sessions.models import Session
+from django.core.exceptions import ValidationError
+from django.core.mail import send_mail
+from django.core.validators import validate_email
+from django.db import IntegrityError, transaction
+from django.db.models import F
+from django.http import HttpResponseForbidden
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_POST
+
+from .models import AccessLink, Attempt, Correction, Profile, Service
+
+User = get_user_model()
+
+def screen(request, page, **context):
+    return render(request, "salon.html", {"page": page, **context})
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+def allowed(request, action, identity=""):
+    now = timezone.now()
+    keys = [(request.META.get("REMOTE_ADDR", ""), 35)]
+    if identity:
+        keys.append((identity, 6))
+    result = True
+    for value, maximum in keys:
+        key = digest(f"{action}:{maximum}:{value}")
+        Attempt.objects.get_or_create(key=key, defaults={"window": now})
+        Attempt.objects.filter(key=key, window__lte=now-timedelta(minutes=15)).update(window=now, count=0)
+        if not Attempt.objects.filter(key=key, count__lt=maximum).update(count=F("count")+1):
+            result = False
+    return result
+
+def protected(admin=False):
+    def decorator(fn):
+        @never_cache
+        @wraps(fn)
+        def wrapper(request, *args, **kwargs):
+            if not request.user.is_authenticated:
+                return redirect("/connexion/")
+            if admin and not request.user.is_staff:
+                return HttpResponseForbidden()
+            if request.user.is_staff and not request.session.get("verified"):
+                logout(request)
+                return redirect("/connexion/")
+            if request.headers.get("X-Salon-Refresh") != "1":
+                request.session.set_expiry(settings.SESSION_COOKIE_AGE)
+            return fn(request, *args, **kwargs)
+        return wrapper
+    return decorator
+
+@never_cache
+def signin(request):
+    if request.user.is_authenticated:
+        return redirect("/")
+    if request.method == "POST":
+        email = request.POST.get("email", "").strip().lower()[:150]
+        if allowed(request, "password", email):
+            user = authenticate(request, username=email, password=request.POST.get("password", "")[:1024])
+            if user:
+                if user.is_staff:
+                    request.session.cycle_key()
+                    request.session.pop("otp_setup", None)
+                    request.session["pending"] = [user.pk, int(timezone.now().timestamp()), user.get_session_auth_hash()]
+                    return redirect("/verification/")
+                login(request, user)
+                return redirect("/")
+        return screen(request, "login", error="Identifiants incorrects ou trop de tentatives. Réessayez dans quelques minutes.")
+    return screen(request, "login")
+
+@never_cache
+def verify(request):
+    pending = request.session.get("pending")
+    now = timezone.now()
+    if not pending or now.timestamp() - pending[1] > 300:
+        return redirect("/connexion/")
+    user = User.objects.filter(pk=pending[0], is_active=True, is_staff=True).first()
+    if not user or not secrets.compare_digest(pending[2], user.get_session_auth_hash()):
+        return redirect("/connexion/")
+    profile, _ = Profile.objects.get_or_create(user=user)
+    setup = not profile.otp_secret
+    if setup and "otp_setup" not in request.session:
+        request.session["otp_setup"] = pyotp.random_base32()
+    secret = profile.otp_secret or request.session["otp_setup"]
+    error = ""
+    if request.method == "POST":
+        code = request.POST.get("code", "")
+        if allowed(request, "otp", str(user.pk)) and re.fullmatch(r"[0-9]{6}", code):
+            totp = pyotp.TOTP(secret)
+            step = int(now.timestamp()) // 30
+            for candidate in (step, step-1, step+1):
+                if secrets.compare_digest(totp.at(candidate*30), code):
+                    updated = Profile.objects.filter(pk=profile.pk, otp_secret=profile.otp_secret,
+                                                     last_step__lt=candidate).update(otp_secret=secret, last_step=candidate)
+                    if updated:
+                        login(request, user)
+                        request.session.pop("pending", None)
+                        request.session.pop("otp_setup", None)
+                        request.session["verified"] = True
+                        return redirect("/")
+                    break
+        error = "Code incorrect, déjà utilisé ou trop de tentatives."
+    return screen(request, "otp", error=error, setup_key=secret if setup else "")
+
+@require_POST
+def signout(request):
+    logout(request)
+    return redirect("/connexion/")
+
+def deliver(user, purpose):
+    token = secrets.token_urlsafe(32)
+    link = AccessLink.objects.create(user=user, digest=digest(token), purpose=purpose,
+                                      expires=timezone.now()+timedelta(hours=24 if purpose=="invite" else 1))
+    try:
+        send_mail("Votre accès à Salon Recettes",
+                  f"Définissez votre mot de passe via ce lien à usage unique :\n{settings.PUBLIC_URL}/acces/{token}/",
+                  None, [user.email])
+    except Exception:
+        link.delete()
+        return False
+    AccessLink.objects.filter(user=user, purpose=purpose, pk__lt=link.pk).update(used=True)
+    return True
+
+@never_cache
+def forgot(request):
+    if request.method == "POST":
+        email = request.POST.get("email", "").strip().lower()[:150]
+        if allowed(request, "forgot", email):
+            user = User.objects.filter(username=email, is_active=True).first()
+            if user and user.has_usable_password():
+                deliver(user, "reset")
+        return screen(request, "forgot", notice="Si un compte est associé à cette adresse, un lien vous sera envoyé.")
+    return screen(request, "forgot")
+
+def revoke(user):
+    for session in Session.objects.filter(expire_date__gt=timezone.now()).iterator():
+        if session.get_decoded().get("_auth_user_id") == str(user.pk):
+            session.delete()
+
+@never_cache
+def activate(request, token):
+    link = AccessLink.objects.select_related("user").filter(digest=digest(token), used=False,
+                                                              expires__gt=timezone.now()).first()
+    if not link or (link.purpose == "reset" and not link.user.is_active):
+        return screen(request, "invalid")
+    if request.method == "POST":
+        password = request.POST.get("password", "")
+        if len(password) > 1024:
+            return screen(request, "activate", error="Mot de passe trop long.")
+        try:
+            password_validation.validate_password(password, link.user)
+        except ValidationError as error:
+            return screen(request, "activate", error=" ".join(error.messages))
+        with transaction.atomic():
+            if not AccessLink.objects.filter(pk=link.pk, used=False, expires__gt=timezone.now()).update(used=True):
+                return screen(request, "invalid")
+            link.user.set_password(password)
+            if link.purpose == "invite":
+                link.user.is_active = True
+            link.user.save()
+            AccessLink.objects.filter(user=link.user).update(used=True)
+            revoke(link.user)
+        return redirect("/connexion/")
+    return screen(request, "activate")
+
+def euros(cents):
+    return f"{Decimal(cents)/100:,.2f}".replace(",", " ").replace(".", ",") + " €"
+
+def amount(request):
+    value = request.POST.get("amount", "").strip().replace(",", ".")
+    if not re.fullmatch(r"[0-9]{1,6}(\.[0-9]{1,2})?", value) or Decimal(value) <= 0:
+        raise ValueError("Saisissez un montant positif avec deux décimales au maximum.")
+    return int(Decimal(value)*100)
+
+def ledger(request, error=""):
+    today = timezone.localdate()
+    selected = today
+    if request.user.is_staff:
+        try:
+            selected = date.fromisoformat(request.GET.get("date", today.isoformat()))
+        except ValueError:
+            pass
+    entries = Service.objects.filter(created__date=selected).select_related("stylist").prefetch_related(
+        "corrections__actor").order_by("-created")
+    if not request.user.is_staff:
+        entries = entries.filter(stylist=request.user)
+    totals = {user.pk: [user.first_name, 0, 0] for user in
+              User.objects.filter(is_staff=False, is_active=True).order_by("first_name")} if request.user.is_staff else {}
+    rows = []
+    total = 0
+    for entry in entries:
+        name = entry.stylist.first_name
+        group = totals.setdefault(entry.stylist_id, [name, 0, 0])
+        group[1] += entry.cents
+        group[2] += 1
+        total += entry.cents
+        rows.append((entry, euros(entry.cents), [(c, euros(c.before), euros(c.after)) for c in entry.corrections.all()]))
+    return screen(request, "dashboard", date=selected.isoformat(), rows=rows, total=euros(total),
+                  totals=[(name, euros(cents), count) for name, cents, count in totals.values()],
+                  count=len(rows), request_id=uuid.uuid4(), error=error)
+
+@protected()
+def dashboard(request):
+    return ledger(request)
+
+@require_POST
+@protected()
+def record(request):
+    if request.user.is_staff:
+        return HttpResponseForbidden()
+    try:
+        cents = amount(request)
+        request_id = uuid.UUID(request.POST.get("request_id", ""))
+    except ValueError:
+        return ledger(request, "Saisissez un montant positif avec deux décimales au maximum.")
+    Service.objects.get_or_create(request_id=request_id, defaults={"stylist": request.user, "cents": cents})
+    return redirect("/?saved=1")
+
+@require_POST
+@protected(admin=True)
+def correct(request, pk):
+    entry = get_object_or_404(Service, pk=pk)
+    try:
+        cents = amount(request)
+        previous = int(request.POST.get("previous", ""))
+    except ValueError as error:
+        return ledger(request, str(error))
+    if cents != previous:
+        with transaction.atomic():
+            if not Service.objects.filter(pk=pk, cents=previous).update(cents=cents):
+                return ledger(request, "Le montant a changé. Vérifiez la prestation avant de corriger.")
+            Correction.objects.create(service=entry, actor=request.user, before=previous, after=cents)
+    return redirect("/?date=" + timezone.localtime(entry.created).date().isoformat())
+
+@protected(admin=True)
+def accounts(request):
+    error = ""
+    notice = ""
+    if request.method == "POST":
+        email = request.POST.get("email", "").strip().lower()
+        name = request.POST.get("name", "").strip()
+        try:
+            validate_email(email)
+            if not name or len(name)>150 or len(email)>150:
+                raise ValidationError("Vérifiez le nom et l’adresse e-mail.")
+            user = User.objects.create_user(username=email, email=email, first_name=name, is_active=False)
+            if deliver(user, "invite"):
+                notice = "Invitation envoyée."
+            else:
+                error = "Compte créé. L’envoi a échoué. Vous pouvez relancer l’invitation."
+        except IntegrityError:
+            error = "Un compte utilise déjà cette adresse."
+        except ValidationError as exc:
+            error = " ".join(exc.messages)
+    return screen(request, "accounts", accounts=User.objects.filter(is_staff=False).order_by("first_name"),
+                  notice=notice, error=error)
+
+@require_POST
+@protected(admin=True)
+def account_action(request, pk):
+    user = get_object_or_404(User, pk=pk, is_staff=False)
+    if request.POST.get("action") == "disable":
+        with transaction.atomic():
+            User.objects.filter(pk=pk).update(is_active=False)
+            AccessLink.objects.filter(user=user).update(used=True)
+            revoke(user)
+        return redirect("/comptes/")
+    if request.POST.get("action") == "invite" and not user.is_active:
+        success = deliver(user, "invite")
+        return screen(request, "accounts", accounts=User.objects.filter(is_staff=False).order_by("first_name"),
+                      notice="Invitation envoyée." if success else "",
+                      error="" if success else "L’envoi de l’invitation a échoué.")
+    return redirect("/comptes/")

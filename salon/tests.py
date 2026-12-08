@@ -1,0 +1,84 @@
+import re
+import uuid
+
+import pyotp
+from django.contrib.auth import get_user_model
+from django.core import mail
+from django.test import Client, TestCase, override_settings
+from django.utils import timezone
+from datetime import timedelta
+from .models import AccessLink, Correction, Service
+
+@override_settings(ALLOWED_HOSTS=["testserver"], EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+class SalonTests(TestCase):
+    def setUp(self):
+        self.password = "Unique password for test 36"
+        users = get_user_model().objects
+        self.admin = users.create_superuser("admin@example.com", "admin@example.com", self.password)
+        self.stylist = users.create_user("a@example.com", password=self.password, first_name="Alice")
+        self.other = users.create_user("b@example.com", password=self.password, first_name="Benoît")
+
+    def sign_in(self, client, user):
+        return client.post("/connexion/", {"email": user.username, "password": self.password})
+
+    def manager(self):
+        client = Client()
+        self.assertRedirects(self.sign_in(client, self.admin), "/verification/", fetch_redirect_response=False)
+        self.assertEqual(client.get("/").status_code, 302)
+        setup = client.get("/verification/").context["setup_key"]
+        self.assertEqual(client.post("/verification/", {"code": "invalid"}).status_code, 200)
+        self.assertEqual(client.post("/verification/", {"code": pyotp.TOTP(setup).now()}).status_code, 302)
+        self.assertEqual(client.get("/").status_code, 200)
+        return client
+
+    def test_isolation_totals_and_correction(self):
+        self.sign_in(self.client, self.stylist)
+        request_id = str(uuid.uuid4())
+        for _ in range(2):
+            self.client.post("/prestations/", {"amount": "23,50", "request_id": request_id})
+        self.assertEqual(Service.objects.count(), 1)
+        Service.objects.create(stylist=self.other, cents=4500, request_id=uuid.uuid4())
+        entry = Service.objects.get(stylist=self.stylist)
+        url = f"/prestations/{entry.pk}/correction/"
+        self.assertContains(self.client.get("/"), "23,50 €")
+        self.assertNotContains(self.client.get("/"), "45,00 €")
+        self.assertEqual(self.client.post(url, {"amount": "25"}).status_code, 403)
+        manager = self.manager()
+        self.assertContains(manager.get("/"), "68,50 €")
+        self.assertEqual(manager.post(url, {"amount": "25", "previous": "2350"}).status_code, 302)
+        event = Correction.objects.get()
+        self.assertEqual((event.before, event.after, event.actor), (2350, 2500, self.admin))
+        self.assertContains(manager.get("/"), "70,00 €")
+        self.assertContains(manager.get("/?date=2000-01-01"), "Aucune prestation")
+
+    def test_invite_reset_and_disable(self):
+        manager = self.manager()
+        response = manager.post("/comptes/", {"name": "Camille", "email": "c@example.com"})
+        self.assertContains(response, "Invitation envoyée")
+        path = re.search(r"/acces/[\w-]+/", mail.outbox[-1].body)[0]
+        self.assertEqual(self.client.post(path, {"password": self.password}).status_code, 302)
+        self.assertContains(self.client.get(path), "Lien indisponible")
+        user = get_user_model().objects.get(username="c@example.com")
+        self.sign_in(self.client, user)
+        self.assertEqual(self.client.get("/").status_code, 200)
+        self.client.post("/oubli/", {"email": user.username})
+        expired = re.search(r"/acces/[\w-]+/", mail.outbox[-1].body)[0]
+        AccessLink.objects.filter(user=user).update(expires=timezone.now()-timedelta(seconds=1))
+        self.assertContains(self.client.get(expired), "Lien indisponible")
+        self.client.post("/oubli/", {"email": user.username})
+        reset = re.search(r"/acces/[\w-]+/", mail.outbox[-1].body)[0]
+        self.assertEqual(self.client.post(reset, {"password": "New unique password for tests 92"}).status_code, 302)
+        self.assertEqual(self.client.get("/").status_code, 302)
+        self.client.post("/connexion/", {"email": user.username, "password": "New unique password for tests 92"})
+        self.assertEqual(self.client.get("/").status_code, 200)
+        manager.post(f"/comptes/{user.pk}/", {"action": "disable"})
+        self.assertEqual(self.client.get("/").status_code, 302)
+
+    def test_live_refresh_returns_current_data_without_extending_session(self):
+        manager = self.manager()
+        Service.objects.create(stylist=self.stylist, cents=1700, request_id=uuid.uuid4())
+        response = manager.get("/", headers={"X-Salon-Refresh": "1"})
+        self.assertContains(response, 'id="receipts"')
+        self.assertContains(response, "17,00 €")
+        self.assertNotIn("sessionid", response.cookies)
+        self.assertIn("no-store", response.headers["Cache-Control"])
