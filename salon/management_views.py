@@ -10,19 +10,28 @@ from django.shortcuts import get_object_or_404, redirect
 from django.utils import formats, timezone
 from django.views.decorators.http import require_POST
 
-from .models import CatalogItem, Customer, DailyReconciliation, PaymentMethod, Service
+from .models import CatalogItem, Customer, DailyReconciliation, LoyaltyCard, PaymentMethod, Service
 from .views import euros, protected, screen
 
 
 class CustomerForm(forms.ModelForm):
     class Meta:
         model = Customer
-        fields = ["name", "email", "phone", "notes"]
-        labels = {"name": "Nom", "email": "Adresse e-mail", "phone": "Téléphone", "notes": "Notes"}
+        fields = ["name", "email", "phone", "notes", "loyalty_email_opt_in"]
+        labels = {
+            "name": "Nom", "email": "Adresse e-mail", "phone": "Téléphone", "notes": "Notes",
+            "loyalty_email_opt_in": "Le client souhaite recevoir le rappel de sa coupe offerte",
+        }
         widgets = {
             "phone": forms.TextInput(attrs={"type": "tel"}),
             "notes": forms.Textarea(attrs={"rows": 3}),
         }
+
+    def clean(self):
+        data = super().clean()
+        if data.get("loyalty_email_opt_in") and not data.get("email"):
+            self.add_error("email", "Renseignez une adresse pour activer le rappel fidélité.")
+        return data
 
 
 def bar_rows(rows, metric):
@@ -87,7 +96,10 @@ def customers(request):
         records = records.filter(Q(name__icontains=query) | Q(email__icontains=query) | Q(phone__icontains=query))
     records = records.annotate(visits=Count("services")).order_by("name", "pk")
     return screen(request, "customers", query=query,
-                  customers=Paginator(records, 25).get_page(request.GET.get("page")))
+                  customers=Paginator(records, 25).get_page(request.GET.get("page")),
+                  customer_count=Customer.objects.count(),
+                  loyalty_card_count=LoyaltyCard.objects.count(),
+                  reward_count=LoyaltyCard.objects.filter(points=6).count())
 
 
 @protected(admin=True)

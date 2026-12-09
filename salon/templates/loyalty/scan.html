@@ -1,7 +1,13 @@
-<section>
+<section class="crm-hero loyalty-scan-hero">
   <h1>Scanner une carte</h1>
   {% if scanned_code %}
-  <p>Carte reconnue.</p>
+  <div class="loyalty-balance" role="status">
+    <strong>{{ points }}/6 points</strong>
+    <div class="loyalty-points" aria-hidden="true">
+      {% for used in slots %}<span{% if used %} class="used"{% endif %}></span>{% endfor %}
+    </div>
+    {% if not reward_available %}<p>Un point par passage payé.</p>{% endif %}
+  </div>
   <form action="{% url 'loyalty_record' %}" method="post" class="customer-form">
     {% csrf_token %}
     <input type="hidden" name="code" value="{{ scanned_code }}">
@@ -24,7 +30,7 @@
   </form>
   <a href="{% url 'loyalty_scan' %}">Scanner une autre carte</a>
   {% else %}
-  <button id="loyalty-camera-start" type="button">Ouvrir la caméra</button>
+  <button id="loyalty-camera-start" class="scan-primary" type="button">Scanner le QR code</button>
   <button id="loyalty-camera-stop" type="button" class="secondary" hidden>Fermer la caméra</button>
   <p id="loyalty-camera-status" role="status" style="margin-top:1rem"></p>
   <video id="loyalty-video" muted playsinline hidden style="max-width:min(100%,36rem);border-radius:.7rem"></video>

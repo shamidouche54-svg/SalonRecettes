@@ -42,6 +42,15 @@ textarea{width:100%;resize:vertical}.customer-form{max-width:40rem}.customer-for
 .loyalty-print{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;width:min(100%,36rem);background:#fff;color:#131827}
 .loyalty-print img{display:block;width:min(172px,100%);height:auto}.loyalty-print p{margin-bottom:.55rem}.loyalty-brand{font-weight:750;color:#1a6756}
 @media print{body{background:#fff;color:#000}header,.loyalty-private{display:none!important}.loyalty-print{border:1px solid #222;break-inside:avoid;width:95mm;padding:4mm;flex-wrap:nowrap}.loyalty-print img{width:31mm}main{padding:0}}
+.crm-hero{position:relative;background:radial-gradient(ellipse at 92% 3%,#30254d 0,transparent 58%),linear-gradient(145deg,#132935,#11182b 55%);border-color:#3c4f6c}
+.crm-hero h1{margin-bottom:.55rem}.crm-hero p{color:#c3cee9}.crm-actions{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
+.crm-actions form{margin:0}.button-outline{background:#12192c;color:var(--text);border:1px solid #53617f}.crm-status{color:var(--mint);font-weight:680}
+.crm-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:1px;padding:1px;border-radius:.9rem;overflow:hidden;background:#40526a;margin-top:1.75rem}
+.crm-stats>div{background:#142036;padding:1rem;color:#c3cee9}.crm-stats strong{display:block;color:var(--text);font-size:clamp(1.7rem,5vw,2.4rem);font-variant-numeric:tabular-nums}
+.loyalty-balance{margin:1rem 0 1.4rem}.loyalty-balance strong{display:block;color:var(--mint);font-size:clamp(2rem,7vw,3rem);margin-bottom:.45rem;letter-spacing:-.04em}
+.loyalty-balance .loyalty-points{gap:.65rem}.loyalty-balance .loyalty-points span{width:clamp(23px,6vw,32px);height:clamp(23px,6vw,32px)}
+.scan-primary,.crm-actions .button:not(.button-outline){background:linear-gradient(110deg,#5fe9c0,#a7f8e7);color:#08231d;box-shadow:0 6px 20px #4cd4a927}
+@media(max-width:550px){.crm-hero .heading{display:block}.crm-actions{margin-top:.7rem}.crm-stats{margin-top:1.2rem}}
 </style>
 </head>
 <body>

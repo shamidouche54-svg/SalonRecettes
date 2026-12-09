@@ -221,7 +221,8 @@ class SalonTests(TestCase):
         from .models import Customer, LoyaltyCard, LoyaltyEvent
 
         manager = self.manager()
-        customer = Customer.objects.create(name="Client confidentiel")
+        customer = Customer.objects.create(name="Client confidentiel", email="test-client@example.com",
+                                           loyalty_email_opt_in=True)
         path = f"/fidelite/cartes/{customer.pk}/"
         self.assertEqual(manager.post(path).status_code, 302)
         card = LoyaltyCard.objects.get(customer=customer)
@@ -234,9 +235,8 @@ class SalonTests(TestCase):
         self.assertEqual(self.client.get(path).status_code, 403)
         self.assertEqual(self.client.get("/fidelite/cartes/").status_code, 403)
         scan = self.client.post("/fidelite/", {"code": card.code})
-        self.assertContains(scan, "Carte reconnue")
         self.assertNotContains(scan, customer.name)
-        self.assertNotContains(scan, "/6 points")
+        self.assertContains(scan, "0/6 points")
 
         foreign = Service.objects.create(stylist=self.other, cents=1500, request_id=uuid.uuid4())
         paid = {"code": card.code, "cycle": "0", "action": "paid"}
@@ -248,13 +248,20 @@ class SalonTests(TestCase):
         for index in range(6):
             service = Service.objects.create(stylist=self.stylist, cents=1500, request_id=uuid.uuid4())
             payload = {**paid, "service": service.pk}
-            self.assertContains(self.client.post("/fidelite/valider/", payload), "Passage enregistré.")
+            with self.captureOnCommitCallbacks(execute=True):
+                self.assertContains(self.client.post("/fidelite/valider/", payload), "Passage enregistré.")
+            self.assertEqual(len(mail.outbox), 1 if index == 5 else 0)
             if index == 0:
                 self.assertContains(self.client.post("/fidelite/valider/", payload),
                                     "ne peut plus être associée")
         card.refresh_from_db()
         self.assertEqual(card.points, 6)
         self.assertContains(manager.get(path), "6/6 points")
+        self.assertContains(manager.get(path), "Rappel transmis au service e-mail")
+        self.assertEqual(mail.outbox[-1].to, ["test-client@example.com"])
+        self.assertEqual(mail.outbox[-1].subject, "Votre prochaine coupe est offerte")
+        manager.post(path, {"action": "reminder"})
+        self.assertEqual(len(mail.outbox), 1)
         reward_screen = self.client.post("/fidelite/", {"code": card.code})
         self.assertContains(reward_screen, "Valider la coupe offerte")
         self.assertNotContains(reward_screen, customer.name)
@@ -264,3 +271,24 @@ class SalonTests(TestCase):
         self.assertEqual((card.points, card.rewards_used, card.events.count()), (0, 1, 7))
         self.assertEqual(LoyaltyEvent.objects.filter(kind="reward", service__isnull=True).count(), 1)
         self.assertEqual(Service.objects.count(), 7)
+
+    def test_loyalty_reminder_respects_customer_choice_and_can_retry(self):
+        from unittest.mock import patch
+        from salon.loyalty_views import send_reward_reminder
+        from salon.models import Customer, LoyaltyCard, LoyaltyReminder
+
+        customer = Customer.objects.create(name="Client", email="test-client@example.com")
+        card = LoyaltyCard.objects.create(customer=customer, points=6)
+        send_reward_reminder(card.pk, 0)
+        self.assertFalse(LoyaltyReminder.objects.exists())
+        self.assertEqual(len(mail.outbox), 0)
+        customer.loyalty_email_opt_in = True
+        customer.save(update_fields=["loyalty_email_opt_in"])
+        with patch("salon.loyalty_views.send_mail", side_effect=OSError):
+            send_reward_reminder(card.pk, 0)
+        reminder = LoyaltyReminder.objects.get(card=card, cycle=0)
+        self.assertEqual(reminder.status, LoyaltyReminder.Status.FAILED)
+        send_reward_reminder(card.pk, 0)
+        reminder.refresh_from_db()
+        self.assertEqual(reminder.status, LoyaltyReminder.Status.SENT)
+        self.assertEqual(len(mail.outbox), 1)

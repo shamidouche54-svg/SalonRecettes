@@ -7,7 +7,24 @@
     {% for used in slots %}<span{% if used %} class="used"{% endif %}></span>{% endfor %}
   </div>
   <p>{{ card.rewards_used }} coupe{{ card.rewards_used|pluralize }} offerte{{ card.rewards_used|pluralize }} utilisée{{ card.rewards_used|pluralize }}.</p>
-  <button type="button" onclick="window.print()">Imprimer la carte</button>
+  <div class="crm-actions">
+    <button type="button" onclick="window.print()">Imprimer la carte</button>
+    {% if card.points == 6 and customer.loyalty_email_opt_in and customer.email %}
+      {% if reminder.status == 'sent' %}
+        <span class="crm-status">Rappel transmis au service e-mail</span>
+      {% else %}
+        <form method="post">
+          {% csrf_token %}
+          <button type="submit" class="secondary" name="action" value="reminder">{% if reminder.status == 'failed' %}Réessayer l’envoi{% else %}Envoyer le rappel{% endif %}</button>
+        </form>
+      {% endif %}
+    {% endif %}
+  </div>
+  {% if card.points == 6 and not customer.loyalty_email_opt_in %}
+    <p class="muted" style="margin-top:1rem">Rappel désactivé pour ce client. Le réglage se trouve dans sa fiche.</p>
+  {% elif reminder.status == 'failed' %}
+    <p class="error" role="status" style="margin-top:1rem">L’e-mail n’a pas pu être envoyé. La coupe offerte reste disponible.</p>
+  {% endif %}
   {% else %}
   <form method="post">{% csrf_token %}<button>Générer la carte</button></form>
   {% endif %}

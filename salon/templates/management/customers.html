@@ -1,5 +1,18 @@
+<section class="crm-hero">
+  <div class="heading">
+    <div><h1>Clients et fidélité</h1><p>Retrouvez les fiches et les coupes offertes disponibles.</p></div>
+    <div class="crm-actions">
+      <a class="button button-outline" href="{% url 'loyalty_cards' %}">Cartes de fidélité</a>
+      <a class="button" href="{% url 'customer_new' %}">Nouveau client</a>
+    </div>
+  </div>
+  <div class="crm-stats">
+    <div><span>Clients</span><strong>{{ customer_count }}</strong></div>
+    <div><span>Cartes créées</span><strong>{{ loyalty_card_count }}</strong></div>
+    <div><span>Coupes offertes disponibles</span><strong>{{ reward_count }}</strong></div>
+  </div>
+</section>
 <section>
-  <div class="heading"><h1>Clients</h1><a class="button" href="{% url 'customer_new' %}">Nouveau client</a></div>
   <form method="get" class="inline">
     <div><label for="customer-search">Rechercher un client</label><input id="customer-search" type="search" name="q" maxlength="150" value="{{ query }}" placeholder="Nom, e-mail ou téléphone"></div>
     <button>Rechercher</button>{% if query %}<a href="{% url 'customers' %}">Effacer</a>{% endif %}

@@ -13,6 +13,7 @@ class Customer(models.Model):
     email = models.EmailField(blank=True)
     phone = models.CharField(max_length=40, blank=True)
     notes = models.TextField(blank=True, max_length=2000)
+    loyalty_email_opt_in = models.BooleanField(default=False)
 
     def __str__(self):
         return self.name
@@ -123,3 +124,20 @@ class LoyaltyEvent(models.Model):
                                    related_name="loyalty_event")
     kind = models.CharField(max_length=6, choices=Kind.choices)
     created = models.DateTimeField(auto_now_add=True)
+
+
+class LoyaltyReminder(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "En attente"
+        SENT = "sent", "Transmis au service e-mail"
+        FAILED = "failed", "Échec de l’envoi"
+
+    card = models.ForeignKey(LoyaltyCard, on_delete=models.PROTECT, related_name="reminders")
+    cycle = models.PositiveIntegerField()
+    status = models.CharField(max_length=8, choices=Status.choices, default=Status.PENDING)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["card", "cycle"], name="one_loyalty_reminder_per_cycle"),
+        ]
