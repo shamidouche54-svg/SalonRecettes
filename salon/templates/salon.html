@@ -62,12 +62,20 @@ summary{cursor:pointer;font-weight:650}.adjust{min-width:145px;margin-top:.7rem}
 {% elif page == 'invalid' %}
 <section class="auth"><h1>Lien indisponible</h1><p>Ce lien est expiré, invalide ou a déjà été utilisé.</p><a href="/oubli/">Demander un nouveau lien de réinitialisation</a></section>
 {% elif page == 'accounts' %}
+{% if invitation %}
+<section>
+<h2>Lien d’activation</h2>
+<p>Partagez ce lien uniquement avec le coiffeur concerné. Il peut l’utiliser une seule fois, dans les 24 heures, pour choisir son mot de passe.</p>
+<label for="invitation">Lien à copier</label>
+<input id="invitation" type="url" readonly value="{{ invitation }}" onclick="this.select()">
+</section>
+{% endif %}
 <section><h1>Comptes des coiffeurs</h1><form method="post">{% csrf_token %}
 <label for="name">Nom</label><input id="name" name="name" maxlength="150" required>
 <label for="email">Adresse e-mail</label><input id="email" name="email" type="email" maxlength="150" required><button>Créer le compte et inviter</button></form></section>
 <section class="tablewrap"><table><thead><tr><th>Coiffeur</th><th>Adresse e-mail</th><th>Statut</th><th>Accès</th></tr></thead><tbody>
 {% for account in accounts %}<tr><td>{{ account.first_name }}</td><td>{{ account.email }}</td><td>{% if account.is_active %}Actif{% else %}Inactif{% endif %}</td><td><form method="post" action="/comptes/{{ account.pk }}/">{% csrf_token %}
-{% if account.is_active %}<button class="secondary" name="action" value="disable">Désactiver</button>{% else %}<button class="secondary" name="action" value="invite">Envoyer une invitation</button>{% endif %}</form></td></tr>{% empty %}<tr><td colspan="4">Aucun compte coiffeur.</td></tr>{% endfor %}</tbody></table></section>
+{% if account.is_active %}<button class="secondary" name="action" value="disable">Désactiver</button>{% else %}<button class="secondary" name="action" value="invite">Créer un nouveau lien d’invitation</button>{% endif %}</form></td></tr>{% empty %}<tr><td colspan="4">Aucun compte coiffeur.</td></tr>{% endfor %}</tbody></table></section>
 {% elif page == 'dashboard' %}
 {% if user.is_staff %}
 <section><div class="heading"><h1>Recettes du salon</h1><span id="live-status" role="status">Synchronisation…</span></div><form class="inline" method="get" action="/"><div><label for="date">Journée</label><input id="date" name="date" type="date" value="{{ date }}" required></div><button>Afficher</button></form></section>

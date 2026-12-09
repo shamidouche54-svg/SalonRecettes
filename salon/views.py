@@ -136,15 +136,26 @@ def deliver(user, purpose):
     token = secrets.token_urlsafe(32)
     link = AccessLink.objects.create(user=user, digest=digest(token), purpose=purpose,
                                       expires=timezone.now()+timedelta(hours=24 if purpose=="invite" else 1))
-    try:
-        send_mail("Votre accès à Salon Recettes",
-                  f"Définissez votre mot de passe via ce lien à usage unique :\n{settings.PUBLIC_URL}/acces/{token}/",
-                  None, [user.email])
-    except Exception:
+    url = f"{settings.PUBLIC_URL}/acces/{token}/"
+    sent = False
+    smtp_unconfigured = (
+        settings.EMAIL_BACKEND == "django.core.mail.backends.smtp.EmailBackend"
+        and not settings.EMAIL_HOST
+    )
+    if not smtp_unconfigured:
+        try:
+            sent = bool(send_mail(
+                "Votre accès à Salon Recettes",
+                f"Définissez votre mot de passe via ce lien à usage unique :\n{url}",
+                None, [user.email],
+            ))
+        except OSError:
+            pass
+    if not sent and purpose != "invite":
         link.delete()
-        return False
+        return False, ""
     AccessLink.objects.filter(user=user, purpose=purpose, pk__lt=link.pk).update(used=True)
-    return True
+    return sent, "" if sent else url
 
 @never_cache
 def forgot(request):
@@ -257,10 +268,20 @@ def correct(request, pk):
             Correction.objects.create(service=entry, actor=request.user, before=previous, after=cents)
     return redirect("/?date=" + timezone.localtime(entry.created).date().isoformat())
 
+def account_screen(request, *, notice="", error="", invitation=""):
+    return screen(request, "accounts", accounts=User.objects.filter(is_staff=False).order_by("first_name"),
+                  notice=notice, error=error, invitation=invitation)
+
+
+def invite_stylist(request, user):
+    sent, invitation = deliver(user, "invite")
+    notice = "Invitation envoyée." if sent else "Le lien d’activation est prêt à partager."
+    return account_screen(request, notice=notice, invitation=invitation)
+
+
 @protected(admin=True)
 def accounts(request):
     error = ""
-    notice = ""
     if request.method == "POST":
         email = request.POST.get("email", "").strip().lower()
         name = request.POST.get("name", "").strip()
@@ -269,16 +290,12 @@ def accounts(request):
             if not name or len(name)>150 or len(email)>150:
                 raise ValidationError("Vérifiez le nom et l’adresse e-mail.")
             user = User.objects.create_user(username=email, email=email, first_name=name, is_active=False)
-            if deliver(user, "invite"):
-                notice = "Invitation envoyée."
-            else:
-                error = "Compte créé. L’envoi a échoué. Vous pouvez relancer l’invitation."
+            return invite_stylist(request, user)
         except IntegrityError:
             error = "Un compte utilise déjà cette adresse."
         except ValidationError as exc:
             error = " ".join(exc.messages)
-    return screen(request, "accounts", accounts=User.objects.filter(is_staff=False).order_by("first_name"),
-                  notice=notice, error=error)
+    return account_screen(request, error=error)
 
 @require_POST
 @protected(admin=True)
@@ -291,10 +308,7 @@ def account_action(request, pk):
             revoke(user)
         return redirect("/comptes/")
     if request.POST.get("action") == "invite" and not user.is_active:
-        success = deliver(user, "invite")
-        return screen(request, "accounts", accounts=User.objects.filter(is_staff=False).order_by("first_name"),
-                      notice="Invitation envoyée." if success else "",
-                      error="" if success else "L’envoi de l’invitation a échoué.")
+        return invite_stylist(request, user)
     return redirect("/comptes/")
 
 

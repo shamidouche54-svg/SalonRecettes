@@ -97,3 +97,20 @@ class SalonTests(TestCase):
         response = client.post("/connexion/", {"email": self.stylist.username, "password": self.password,
                                                 "csrfmiddlewaretoken": token})
         self.assertEqual(response.status_code, 302)
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.smtp.EmailBackend", EMAIL_HOST="")
+    def test_manager_can_invite_without_configured_email(self):
+        manager = self.manager()
+        new_account = manager.post("/comptes/", {"name": "Lina", "email": "lina@example.com"})
+        self.assertContains(new_account, "Lien d’activation")
+        self.assertIn("no-store", new_account.headers["Cache-Control"])
+        first = re.search(r"/acces/[\w-]+/", new_account.context["invitation"])[0]
+        user = get_user_model().objects.get(username="lina@example.com")
+        self.assertFalse(user.is_active)
+        refreshed = manager.post(f"/comptes/{user.pk}/", {"action": "invite"})
+        latest = re.search(r"/acces/[\w-]+/", refreshed.context["invitation"])[0]
+        self.assertContains(self.client.get(first), "Lien indisponible")
+        self.assertEqual(self.client.post(latest, {"password": self.password}).status_code, 302)
+        user.refresh_from_db()
+        self.assertTrue(user.is_active)
+        self.assertContains(self.client.get(latest), "Lien indisponible")
