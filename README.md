@@ -36,7 +36,7 @@ SALON_DEV=1 python manage.py test
 
 ## Application Android
 
-Le client Android ouvre l’application du salon dans une vue web intégrée, limitée à l’origine HTTPS saisie. Les comptes, l’authentification à deux facteurs du gérant et les encaissements sont gérés par Django. Saisissez l’adresse de votre serveur lors de la première ouverture de l’APK.
+Le client Android ouvre directement l’application Salon Recettes à l’adresse HTTPS de production. Les comptes, l’authentification à deux facteurs du gérant et les encaissements sont gérés par Django.
 
 Sur GitHub, le workflow **Vérification et APK Android** lance les tests Django et produit l’artefact **SalonRecettes-Android-test**. Dans **Actions**, ouvrez une exécution réussie et téléchargez l’artefact. Après extraction, ouvrez le fichier APK sur Android. Ce build utilise une signature de développement et sert aux essais. Pour distribuer des mises à jour stables, utilisez un APK release signé à chaque version avec la même clé, conservée hors du dépôt.
 
@@ -62,4 +62,4 @@ Pour envoyer les invitations et les réinitialisations, ajoutez le secret
 `SALON_RESEND_API_KEY` et définissez `SALON_FROM` sur une adresse d’un domaine
 vérifié auprès de Resend. Le client contacte l’API par HTTPS.
 
-L’adresse HTTPS fournie par Render sert dans le navigateur et dans l’APK.
+L’adresse HTTPS fournie par Render est intégrée à l’APK et reste accessible dans un navigateur.

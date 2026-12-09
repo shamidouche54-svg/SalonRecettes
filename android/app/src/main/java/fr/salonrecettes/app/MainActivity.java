@@ -3,7 +3,8 @@ package fr.salonrecettes.app;
 import android.app.Activity;
 import android.graphics.Color;
 import android.os.Bundle;
-import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.WebResourceError;
@@ -11,88 +12,23 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
-import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import java.net.URI;
-
 public class MainActivity extends Activity {
+    private static final String SALON_URL = "https://salon-recettes.onrender.com/";
     private static final int BACKGROUND = Color.rgb(10, 14, 28);
     private WebView web;
-    private String origin;
+    private LinearLayout errorPanel;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(BACKGROUND);
         getWindow().setNavigationBarColor(BACKGROUND);
-        origin = getPreferences(MODE_PRIVATE).getString("origin", "");
-        if (origin.isEmpty()) setup(null);
-        else open();
-    }
 
-    private String validOrigin(String input) {
-        try {
-            URI uri = URI.create(input.trim());
-            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
-                || uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null
-                || !(uri.getPath().isEmpty() || "/".equals(uri.getPath()))) return null;
-            return "https://" + uri.getRawAuthority();
-        } catch (IllegalArgumentException ex) {
-            return null;
-        }
-    }
-
-    private void setup(String notice) {
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setBackgroundColor(BACKGROUND);
-        int inset = (int) (24 * getResources().getDisplayMetrics().density);
-        layout.setPadding(inset, inset, inset, inset);
-        TextView title = new TextView(this);
-        title.setText("Salon Recettes");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(32);
-        layout.addView(title);
-        TextView instructions = new TextView(this);
-        instructions.setText(notice == null ? "Saisissez l’adresse HTTPS du salon." : notice);
-        instructions.setTextColor(Color.WHITE);
-        layout.addView(instructions);
-        EditText url = new EditText(this);
-        url.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        url.setHint("https://salon.example.com");
-        url.setText(origin);
-        layout.addView(url);
-        Button connect = new Button(this);
-        connect.setText("Ouvrir mon salon");
-        connect.setOnClickListener(v -> {
-            String address = validOrigin(url.getText().toString());
-            if (address == null) {
-                url.setError("Saisissez une adresse HTTPS sans chemin.");
-                return;
-            }
-            if (!address.equals(origin)) CookieManager.getInstance().removeAllCookies(null);
-            origin = address;
-            getPreferences(MODE_PRIVATE).edit().putString("origin", origin).apply();
-            open();
-        });
-        layout.addView(connect);
-        setContentView(layout);
-    }
-
-    private void open() {
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setBackgroundColor(BACKGROUND);
-        Button settings = new Button(this);
-        settings.setText("Adresse du salon");
-        settings.setOnClickListener(v -> {
-            web.destroy();
-            web = null;
-            setup(null);
-        });
-        layout.addView(settings);
-
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(BACKGROUND);
         web = new WebView(this);
         web.setBackgroundColor(BACKGROUND);
         web.getSettings().setJavaScriptEnabled(true);
@@ -101,23 +37,48 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return !request.getUrl().toString().startsWith(origin + "/");
+                return !request.getUrl().toString().startsWith(SALON_URL);
             }
 
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) {
-                    view.post(() -> {
-                        if (web != view) return;
-                        view.destroy();
-                        web = null;
-                        setup("Connexion au salon impossible. Vérifiez le réseau et l’adresse HTTPS.");
-                    });
+                    web.setVisibility(View.INVISIBLE);
+                    errorPanel.setVisibility(View.VISIBLE);
                 }
             }
         });
-        layout.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        setContentView(layout);
-        web.loadUrl(origin + "/");
+        root.addView(web, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        errorPanel = buildErrorPanel();
+        root.addView(errorPanel, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
+        openSalon();
+    }
+
+    private LinearLayout buildErrorPanel() {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setGravity(Gravity.CENTER);
+        int inset = (int) (24 * getResources().getDisplayMetrics().density);
+        panel.setPadding(inset, inset, inset, inset);
+        panel.setVisibility(View.GONE);
+        TextView message = new TextView(this);
+        message.setText("Connexion à Salon Recettes indisponible. Vérifiez votre accès à Internet.");
+        message.setTextColor(Color.WHITE);
+        message.setGravity(Gravity.CENTER);
+        panel.addView(message);
+        Button retry = new Button(this);
+        retry.setText("Réessayer");
+        retry.setOnClickListener(v -> openSalon());
+        panel.addView(retry);
+        return panel;
+    }
+
+    private void openSalon() {
+        errorPanel.setVisibility(View.GONE);
+        web.setVisibility(View.VISIBLE);
+        web.loadUrl(SALON_URL);
     }
 
     @Override public void onDestroy() {
