@@ -6,7 +6,19 @@ class Profile(models.Model):
     otp_secret = models.CharField(max_length=64, blank=True)
     last_step = models.BigIntegerField(default=-1)
 
+class Customer(models.Model):
+    name = models.CharField(max_length=150, db_index=True)
+    email = models.EmailField(blank=True)
+    phone = models.CharField(max_length=40, blank=True)
+    notes = models.TextField(blank=True, max_length=2000)
+
+    def __str__(self):
+        return self.name
+
+
 class Service(models.Model):
+    customer = models.ForeignKey(Customer, null=True, blank=True, on_delete=models.SET_NULL,
+                                 related_name="services")
     stylist = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     cents = models.PositiveIntegerField()
     created = models.DateTimeField(auto_now_add=True, db_index=True)

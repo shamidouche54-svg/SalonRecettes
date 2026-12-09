@@ -1,0 +1,50 @@
+<section>
+  <h1>Analyses</h1>
+  <form class="inline" method="get">
+    <div><label for="period">Période</label><select id="period" name="period">
+      <option value="7"{% if period == '7' %} selected{% endif %}>7 jours</option>
+      <option value="30"{% if period == '30' %} selected{% endif %}>30 jours</option>
+      <option value="90"{% if period == '90' %} selected{% endif %}>90 jours</option>
+    </select></div>
+    <div><label for="stylist">Équipe</label><select id="stylist" name="stylist">
+      <option value="">Tous les coiffeurs</option>
+      {% for person in team %}<option value="{{ person.pk }}"{% if stylist == person.pk|stringformat:"s" %} selected{% endif %}>{{ person.first_name|default:person.username }}</option>{% endfor %}
+    </select></div>
+    <div><label for="metric">Indicateur</label><select id="metric" name="metric">
+      <option value="revenue"{% if metric == 'revenue' %} selected{% endif %}>Encaissements</option>
+      <option value="count"{% if metric == 'count' %} selected{% endif %}>Prestations</option>
+    </select></div>
+    <button>Afficher</button>
+  </form>
+</section>
+<div class="metrics">
+  <div class="metric">Encaissements<strong>{{ total }}</strong></div>
+  <div class="metric">Prestations<strong>{{ count }}</strong></div>
+  <div class="metric">Panier moyen<strong>{{ average }}</strong></div>
+</div>
+<section>
+  <h2>{% if metric == 'count' %}Prestations{% else %}Encaissements{% endif %} par jour</h2>
+  <p class="muted">Du {{ range_start|date:"j F Y" }} au {{ range_end|date:"j F Y" }}</p>
+  {% if count %}
+  <div class="chart-scroll" tabindex="0" aria-label="Graphique par jour, défilement horizontal">
+    <div class="day-chart">
+    {% for label, value, percent, short in day_bars %}
+      <div class="chart-day" tabindex="0" style="--pct:{{ percent }}%" aria-label="{{ label }}, {{ value }}">
+        <span class="chart-value">{{ value }}</span><div class="day-track"><div class="day-bar"></div></div><span>{{ short }}</span>
+      </div>
+    {% endfor %}
+    </div>
+  </div>
+  {% else %}<p>Aucune prestation sur cette période.</p>{% endif %}
+</section>
+{% if stylist_bars and not stylist %}
+<section>
+  <h2>{% if metric == 'count' %}Prestations{% else %}Encaissements{% endif %} par coiffeur</h2>
+  <ul class="team-chart">
+  {% for label, value, percent, short in stylist_bars %}
+    <li><div class="heading"><span>{{ label }}</span><strong>{{ value }}</strong></div>
+    <div class="team-track" aria-hidden="true"><div class="team-fill" style="width:{{ percent }}%"></div></div></li>
+  {% endfor %}
+  </ul>
+</section>
+{% endif %}

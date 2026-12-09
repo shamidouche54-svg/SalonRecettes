@@ -1,0 +1,129 @@
+from datetime import timedelta
+from decimal import Decimal
+
+from django import forms
+from django.contrib.auth import get_user_model
+from django.core.paginator import Paginator
+from django.db.models import Count, Q, Sum
+from django.db.models.functions import TruncDate
+from django.shortcuts import get_object_or_404, redirect
+from django.utils import formats, timezone
+from django.views.decorators.http import require_POST
+
+from .models import Customer, Service
+from .views import euros, protected, screen
+
+
+class CustomerForm(forms.ModelForm):
+    class Meta:
+        model = Customer
+        fields = ["name", "email", "phone", "notes"]
+        labels = {"name": "Nom", "email": "Adresse e-mail", "phone": "Téléphone", "notes": "Notes"}
+        widgets = {
+            "phone": forms.TextInput(attrs={"type": "tel"}),
+            "notes": forms.Textarea(attrs={"rows": 3}),
+        }
+
+
+def bar_rows(rows, metric):
+    maximum = max((value for _, value, _ in rows), default=0) or 1
+    return [
+        (label, euros(value) if metric == "revenue" else str(value), round(value * 100 / maximum), label_short)
+        for label, value, label_short in rows
+    ]
+
+
+@protected(admin=True)
+def analytics(request):
+    periods = {"7": 7, "30": 30, "90": 90}
+    period = request.GET.get("period", "7")
+    if period not in periods:
+        period = "7"
+    metric = request.GET.get("metric", "revenue")
+    if metric not in ("revenue", "count"):
+        metric = "revenue"
+
+    end = timezone.localdate()
+    start = end - timedelta(days=periods[period] - 1)
+    team = get_user_model().objects.filter(is_staff=False).order_by("first_name", "pk")
+    stylist = request.GET.get("stylist", "")
+    stylist_ids = {str(person.pk) for person in team}
+    if stylist not in stylist_ids:
+        stylist = ""
+
+    services = Service.objects.filter(created__date__range=(start, end))
+    if stylist:
+        services = services.filter(stylist_id=int(stylist))
+    fields = {"revenue": Sum("cents", default=0), "count": Count("pk")}
+    summary = services.aggregate(**fields)
+    daily = {
+        row["day"]: row[metric]
+        for row in services.annotate(day=TruncDate("created")).values("day").annotate(**fields)
+    }
+    dates = (start + timedelta(days=index) for index in range(periods[period]))
+    by_day = [
+        (formats.date_format(day, "l j F"), daily.get(day, 0), day.strftime("%d/%m"))
+        for day in dates
+    ]
+    by_stylist = [
+        (row["stylist__first_name"] or row["stylist__username"], row[metric], "")
+        for row in services.values("stylist_id", "stylist__first_name", "stylist__username")
+        .annotate(**fields).order_by(f"-{metric}", "stylist__first_name")
+    ]
+    average = round(Decimal(summary["revenue"]) / summary["count"]) if summary["count"] else 0
+    return screen(
+        request, "analytics", period=period, metric=metric, stylist=stylist, team=team,
+        total=euros(summary["revenue"]), count=summary["count"], average=euros(average),
+        day_bars=bar_rows(by_day, metric), stylist_bars=bar_rows(by_stylist, metric),
+        range_start=start, range_end=end,
+    )
+
+
+@protected(admin=True)
+def customers(request):
+    query = request.GET.get("q", "").strip()[:150]
+    records = Customer.objects.all()
+    if query:
+        records = records.filter(Q(name__icontains=query) | Q(email__icontains=query) | Q(phone__icontains=query))
+    records = records.annotate(visits=Count("services")).order_by("name", "pk")
+    return screen(request, "customers", query=query,
+                  customers=Paginator(records, 25).get_page(request.GET.get("page")))
+
+
+@protected(admin=True)
+def customer_form(request, pk=None):
+    customer = get_object_or_404(Customer, pk=pk) if pk is not None else None
+    data = request.POST if request.method == "POST" else None
+    form = CustomerForm(data, instance=customer)
+    if request.method == "POST" and form.is_valid():
+        customer = form.save()
+        return redirect("customer", pk=customer.pk)
+
+    history = []
+    pending = []
+    total = euros(0)
+    if customer:
+        services = customer.services.select_related("stylist").order_by("-created")
+        history = [(entry, euros(entry.cents)) for entry in services]
+        total = euros(sum(entry.cents for entry, _ in history))
+        pending = [
+            (entry, euros(entry.cents)) for entry in
+            Service.objects.filter(customer__isnull=True).select_related("stylist").order_by("-created")[:100]
+        ]
+    return screen(request, "customer", customer=customer, form=form, history=history, pending=pending, total=total)
+
+
+@require_POST
+@protected(admin=True)
+def customer_service(request, pk):
+    customer = get_object_or_404(Customer, pk=pk)
+    try:
+        service_id = int(request.POST.get("service", ""))
+    except ValueError:
+        return redirect("customer", pk=customer.pk)
+    if request.POST.get("action") == "unlink":
+        Service.objects.filter(pk=service_id, customer=customer).update(customer=None)
+    else:
+        if not Service.objects.filter(pk=service_id, customer__isnull=True).update(customer=customer):
+            return redirect(f"/clients/{customer.pk}/?indisponible=1")
+    return redirect("customer", pk=customer.pk)

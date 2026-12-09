@@ -1,0 +1,35 @@
+<p><a href="{% url 'customers' %}">Tous les clients</a></p>
+<section>
+  <h1>{% if customer %}{{ customer.name }}{% else %}Nouveau client{% endif %}</h1>
+  <form method="post" class="customer-form">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button>Enregistrer la fiche</button>
+  </form>
+</section>
+{% if customer %}
+<section>
+  <div class="heading"><h2>Historique des prestations</h2><strong>{{ total }} encaissés</strong></div>
+  {% if request.GET.indisponible %}<p class="error" role="alert">Cette prestation n’est plus disponible. Choisis-en une autre.</p>{% endif %}
+  {% if pending %}
+  <form method="post" class="inline" action="{% url 'customer_service' customer.pk %}">
+    {% csrf_token %}
+    <div><label for="service">Prestation à associer</label><select id="service" name="service" required>
+    <option value="">Choisir parmi les prestations récentes</option>
+    {% for entry, value in pending %}
+      <option value="{{ entry.pk }}">{{ entry.created|date:"d/m/Y H:i" }} · {{ entry.stylist.first_name|default:entry.stylist.username }} · {{ value }}</option>
+    {% endfor %}
+    </select></div><button name="action" value="link">Associer</button>
+  </form>
+  {% endif %}
+  <div class="tablewrap"><table>
+    <thead><tr><th>Date</th><th>Coiffeur</th><th>Montant</th><th>Association</th></tr></thead>
+    <tbody>{% for entry, value in history %}<tr>
+      <td>{{ entry.created|date:"d/m/Y H:i" }}</td><td>{{ entry.stylist.first_name|default:entry.stylist.username }}</td><td>{{ value }}</td>
+      <td><form method="post" action="{% url 'customer_service' customer.pk %}">{% csrf_token %}
+        <input type="hidden" name="service" value="{{ entry.pk }}"><button class="secondary" name="action" value="unlink">Dissocier</button>
+      </form></td>
+    </tr>{% empty %}<tr><td colspan="4">Aucune prestation associée.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}

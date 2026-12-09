@@ -1,0 +1,22 @@
+<section>
+  <div class="heading"><h1>Clients</h1><a class="button" href="{% url 'customer_new' %}">Nouveau client</a></div>
+  <form method="get" class="inline">
+    <div><label for="customer-search">Rechercher un client</label><input id="customer-search" type="search" name="q" maxlength="150" value="{{ query }}" placeholder="Nom, e-mail ou téléphone"></div>
+    <button>Rechercher</button>{% if query %}<a href="{% url 'customers' %}">Effacer</a>{% endif %}
+  </form>
+</section>
+<section class="tablewrap">
+  <table><thead><tr><th>Client</th><th>Téléphone</th><th>E-mail</th><th>Prestations</th></tr></thead>
+  <tbody>
+  {% for person in customers %}<tr>
+    <td><a href="{% url 'customer' person.pk %}">{{ person.name }}</a></td><td>{{ person.phone|default:"—" }}</td><td>{{ person.email|default:"—" }}</td><td>{{ person.visits }}</td>
+  </tr>{% empty %}<tr><td colspan="4">{% if query %}Aucun client trouvé.{% else %}Aucune fiche client pour le moment.{% endif %}</td></tr>{% endfor %}
+  </tbody></table>
+  {% if customers.has_other_pages %}
+  <nav class="pagination" aria-label="Pages des clients">
+    {% if customers.has_previous %}<a href="?q={{ query|urlencode }}&amp;page={{ customers.previous_page_number }}">Précédente</a>{% endif %}
+    <span>Page {{ customers.number }} sur {{ customers.paginator.num_pages }}</span>
+    {% if customers.has_next %}<a href="?q={{ query|urlencode }}&amp;page={{ customers.next_page_number }}">Suivante</a>{% endif %}
+  </nav>
+  {% endif %}
+</section>

@@ -25,13 +25,20 @@ button.secondary{color:var(--text);background:transparent;border-color:#53617f}a
 .error,.notice{border-radius:.6rem;padding:.8rem;background:#49263b;color:#ffe5ef}.notice{background:#183c37;color:#c5ffeb}
 summary{cursor:pointer;font-weight:650}.adjust{min-width:145px;margin-top:.7rem}.token{overflow-wrap:anywhere;user-select:all}
 #live-status{color:var(--muted);font-size:.9rem}#live-status::before{content:"";display:inline-block;width:.55rem;height:.55rem;background:var(--mint);border-radius:50%;margin-right:.5rem}#live-status[data-offline]::before{background:#fbbf83}
+select,textarea{font:inherit;background:#0b1120;border:1px solid #53617f;color:var(--text);border-radius:.65rem;min-height:46px;padding:.65rem .85rem;max-width:100%}
+textarea{width:100%;resize:vertical}.customer-form{max-width:40rem}.customer-form input{margin-bottom:0}.errorlist{color:#ffd2df}.inline>div{max-width:100%}
+.button{display:inline-flex;align-items:center;min-height:46px;padding:.65rem .85rem;background:var(--mint);color:#08231d;font-weight:740;text-decoration:none;border-radius:.65rem}
+.muted,.pagination{color:var(--muted)}.pagination{margin-top:1rem}
+.chart-scroll{overflow:auto;padding:.1rem .25rem .65rem}.day-chart{display:flex;gap:.45rem;min-width:100%;width:max-content}.chart-day{flex:1;min-width:5rem;display:grid;grid-template-rows:auto 8rem auto;gap:.4rem;text-align:center;padding:.3rem;color:var(--muted);font-size:.875rem}
+.chart-value{color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}.day-track{display:flex;align-items:end;justify-content:center;border-bottom:1px solid var(--line);background:repeating-linear-gradient(to top,#ffffff12 0 1px,transparent 1px 25%)}.day-bar{height:var(--pct);width:60%;max-width:3rem;border-radius:.35rem .35rem 0 0;background:linear-gradient(180deg,var(--mint),#3875a5)}
+.team-chart{list-style:none;padding:0;display:grid;gap:1rem}.team-track{background:#090c17;height:.65rem;border-radius:.35rem;margin-top:.35rem}.team-fill{height:100%;border-radius:inherit;background:linear-gradient(90deg,#7e6be2,var(--mint))}
 </style>
 </head>
 <body>
 <header><strong class="brand">Salon Recettes</strong>
 {% if user.is_authenticated %}
 <nav><span>{{ user.first_name|default:user.email }}</span>
-<a href="/">Recettes</a>{% if user.is_staff %}<a href="/comptes/">Comptes</a>{% endif %}
+<a href="/">Recettes</a>{% if user.is_staff %}<a href="{% url 'analytics' %}">Analyses</a><a href="{% url 'customers' %}">Clients</a><a href="/comptes/">Équipe</a>{% endif %}
 <form id="logout" method="post" action="/deconnexion/">{% csrf_token %}<button class="secondary">Changer de compte</button></form></nav>
 {% endif %}</header>
 <main>
@@ -61,6 +68,12 @@ summary{cursor:pointer;font-weight:650}.adjust{min-width:145px;margin-top:.7rem}
 <section class="auth"><h1>Choisir un mot de passe</h1><form method="post">{% csrf_token %}<label for="password">Nouveau mot de passe</label><input id="password" name="password" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required><button>Enregistrer le mot de passe</button></form></section>
 {% elif page == 'invalid' %}
 <section class="auth"><h1>Lien indisponible</h1><p>Ce lien est expiré, invalide ou a déjà été utilisé.</p><a href="/oubli/">Demander un nouveau lien de réinitialisation</a></section>
+{% elif page == 'analytics' %}
+{% include 'management/analytics.html' %}
+{% elif page == 'customers' %}
+{% include 'management/customers.html' %}
+{% elif page == 'customer' %}
+{% include 'management/customer.html' %}
 {% elif page == 'accounts' %}
 {% if invitation %}
 <section>

@@ -114,3 +114,30 @@ class SalonTests(TestCase):
         user.refresh_from_db()
         self.assertTrue(user.is_active)
         self.assertContains(self.client.get(latest), "Lien indisponible")
+
+    def test_manager_analytics_filters_and_customer_history(self):
+        manager = self.manager()
+        visit = Service.objects.create(stylist=self.stylist, cents=2350, request_id=uuid.uuid4())
+        Service.objects.create(stylist=self.other, cents=4500, request_id=uuid.uuid4())
+        self.assertContains(manager.get("/analyses/"), "68,50 €")
+        analytics = manager.get(f"/analyses/?period=30&metric=count&stylist={self.stylist.pk}")
+        self.assertContains(analytics, "Prestations par jour")
+        self.assertEqual(len(analytics.context["day_bars"]), 30)
+        self.assertEqual(analytics.context["total"], "23,50 €")
+        self.assertEqual(analytics.context["count"], 1)
+
+        saved = manager.post("/clients/nouveau/", {"name": "Mélanie", "phone": "0600000000", "notes": "Frange"})
+        self.assertEqual(saved.status_code, 302)
+        url = saved.headers["Location"]
+        self.assertContains(manager.get("/clients/?q=0600"), "Mélanie")
+        self.assertEqual(manager.post(url + "prestations/", {"service": visit.pk, "action": "link"}).status_code, 302)
+        self.assertContains(manager.get(url), "23,50 €")
+        self.assertContains(manager.get(url), "Frange")
+        self.sign_in(self.client, self.stylist)
+        for restricted in ("/analyses/", "/clients/", url):
+            self.assertEqual(self.client.get(restricted).status_code, 403)
+        self.assertEqual(self.client.post(url + "prestations/", {"service": visit.pk}).status_code, 403)
+        manager.post(url + "prestations/", {"service": visit.pk, "action": "unlink"})
+        visit.refresh_from_db()
+        self.assertIsNone(visit.customer_id)
+        self.assertEqual(visit.cents, 2350)
