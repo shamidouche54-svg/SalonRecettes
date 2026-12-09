@@ -1,0 +1,19 @@
+<section>
+  <h1>Catalogue des prestations</h1>
+  <p>Les prestations visibles s’affichent sur le formulaire de saisie des coiffeurs.</p>
+  <h2>{% if item %}Modifier {{ item.name }}{% else %}Ajouter une prestation{% endif %}</h2>
+  <form method="post" class="customer-form">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button>Enregistrer</button>
+    {% if item %}<a href="{% url 'catalog' %}">Annuler</a>{% endif %}
+  </form>
+</section>
+<section class="tablewrap">
+  <h2>Prestations du salon</h2>
+  <table><thead><tr><th>Prestation</th><th>Tarif</th><th>État</th><th>Ordre</th></tr></thead>
+  <tbody>{% for entry, price in items %}<tr>
+    <td><a href="{% url 'catalog_edit' entry.pk %}">{{ entry.name }}</a></td><td>{{ price }}</td>
+    <td>{% if entry.active %}Visible{% else %}Masquée{% endif %}</td><td>{{ entry.position }}</td>
+  </tr>{% empty %}<tr><td colspan="4">Ajoutez vos tarifs pour afficher les premiers raccourcis.</td></tr>{% endfor %}</tbody></table>
+</section>

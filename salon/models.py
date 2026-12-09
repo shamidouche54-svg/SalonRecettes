@@ -25,7 +25,29 @@ class PaymentMethod(models.TextChoices):
     OTHER = "other", "Autre"
 
 
+class CatalogItem(models.Model):
+    name = models.CharField(max_length=80, unique=True)
+    cents = models.PositiveIntegerField()
+    active = models.BooleanField(default=True)
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["position", "name"]
+
+    @property
+    def selection(self):
+        return f"{self.pk}:{self.cents}"
+
+    @property
+    def amount_input(self):
+        return f"{Decimal(self.cents) / 100:.2f}"
+
+
 class Service(models.Model):
+    catalog_item = models.ForeignKey(CatalogItem, null=True, blank=True, on_delete=models.PROTECT)
+    catalog_name = models.CharField(max_length=80, blank=True)
+    catalog_price_cents = models.PositiveIntegerField(null=True, blank=True)
+    price_note = models.CharField(max_length=160, blank=True)
     payment_method = models.CharField(max_length=10, choices=PaymentMethod.choices,
                                       default=PaymentMethod.UNKNOWN)
     customer = models.ForeignKey(Customer, null=True, blank=True, on_delete=models.SET_NULL,

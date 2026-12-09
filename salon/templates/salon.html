@@ -32,13 +32,19 @@ textarea{width:100%;resize:vertical}.customer-form{max-width:40rem}.customer-for
 .chart-scroll{overflow:auto;padding:.1rem .25rem .65rem}.day-chart{display:flex;gap:.45rem;min-width:100%;width:max-content}.chart-day{flex:1;min-width:5rem;display:grid;grid-template-rows:auto 8rem auto;gap:.4rem;text-align:center;padding:.3rem;color:var(--muted);font-size:.875rem}
 .chart-value{color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}.day-track{display:flex;align-items:end;justify-content:center;border-bottom:1px solid var(--line);background:repeating-linear-gradient(to top,#ffffff12 0 1px,transparent 1px 25%)}.day-bar{height:var(--pct);width:60%;max-width:3rem;border-radius:.35rem .35rem 0 0;background:linear-gradient(180deg,var(--mint),#3875a5)}
 .team-chart{list-style:none;padding:0;display:grid;gap:1rem}.team-track{background:#090c17;height:.65rem;border-radius:.35rem;margin-top:.35rem}.team-fill{height:100%;border-radius:inherit;background:linear-gradient(90deg,#7e6be2,var(--mint))}
+.catalog-picks{border:0;padding:0;margin:0 0 1rem}.catalog-picks legend{font-weight:650;margin-bottom:.6rem}
+.catalog-options{display:flex;flex-wrap:wrap;gap:.55rem}.catalog-options label{position:relative;margin:0;cursor:pointer}
+.catalog-options input[type=radio]{position:absolute;width:1px;height:1px;min-height:0;opacity:0;inset:0}
+.catalog-options span{display:inline-flex;align-items:center;gap:.55rem;min-height:46px;padding:.55rem .75rem;border:1px solid #53617f;border-radius:.65rem}
+.catalog-options input:checked+span{border-color:var(--mint);background:#123a38}.catalog-options input:focus-visible+span{outline:3px solid var(--violet)}
+.customer-form input[type=checkbox]{width:1.25rem;min-height:1.25rem;vertical-align:middle}
 </style>
 </head>
 <body>
 <header><strong class="brand">Salon Recettes</strong>
 {% if user.is_authenticated %}
 <nav><span>{{ user.first_name|default:user.email }}</span>
-<a href="/">Recettes</a>{% if user.is_staff %}<a href="{% url 'analytics' %}">Analyses</a><a href="{% url 'reconciliation' %}">Clôture</a><a href="{% url 'customers' %}">Clients</a><a href="/comptes/">Équipe</a>{% endif %}
+<a href="/">Recettes</a>{% if user.is_staff %}<a href="{% url 'analytics' %}">Analyses</a><a href="{% url 'reconciliation' %}">Clôture</a><a href="{% url 'catalog' %}">Catalogue</a><a href="{% url 'customers' %}">Clients</a><a href="/comptes/">Équipe</a>{% endif %}
 <form id="logout" method="post" action="/deconnexion/">{% csrf_token %}<button class="secondary">Changer de compte</button></form></nav>
 {% endif %}</header>
 <main>
@@ -68,6 +74,8 @@ textarea{width:100%;resize:vertical}.customer-form{max-width:40rem}.customer-for
 <section class="auth"><h1>Choisir un mot de passe</h1><form method="post">{% csrf_token %}<label for="password">Nouveau mot de passe</label><input id="password" name="password" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required><button>Enregistrer le mot de passe</button></form></section>
 {% elif page == 'invalid' %}
 <section class="auth"><h1>Lien indisponible</h1><p>Ce lien est expiré, invalide ou a déjà été utilisé.</p><a href="/oubli/">Demander un nouveau lien de réinitialisation</a></section>
+{% elif page == 'catalog' %}
+{% include 'management/catalog.html' %}
 {% elif page == 'reconciliation' %}
 {% include 'management/reconciliation.html' %}
 {% elif page == 'analytics' %}
@@ -98,27 +106,63 @@ textarea{width:100%;resize:vertical}.customer-form{max-width:40rem}.customer-for
 <section><h1>Enregistrer une prestation</h1>
 {% if request.GET.saved == "1" %}<p class="notice" role="status">Prestation enregistrée.</p>{% endif %}
 <form method="post" action="/prestations/">{% csrf_token %}<input type="hidden" name="request_id" value="{{ request_id }}">
-<label for="amount">Montant encaissé (€)</label><input id="amount" name="amount" inputmode="decimal" placeholder="0,00" maxlength="9" required>
+{% if catalog_items %}
+<fieldset class="catalog-picks"><legend>Choisir une prestation</legend><div class="catalog-options">
+  {% for item in catalog_items %}
+  <label><input type="radio" name="catalog_item" value="{{ item.selection }}" data-price="{{ item.amount_input }}"{% if entry_data.catalog_item == item.selection %} checked{% endif %}>
+  <span>{{ item.name }} <strong>{{ item.amount_input }} €</strong></span></label>
+  {% endfor %}
+  <label><input type="radio" name="catalog_item" value=""{% if not entry_data.catalog_item %} checked{% endif %}><span>Saisie libre</span></label>
+</div></fieldset>
+{% endif %}
+<label for="amount">Montant encaissé (€)</label><input id="amount" name="amount" inputmode="decimal" placeholder="0,00" maxlength="9" value="{{ entry_data.amount|default:'' }}" {% if not catalog_items %}required{% endif %}>
+{% if catalog_items %}<div id="price-note-row">
+<label for="price-note">Motif de remise ou d’ajustement</label>
+<input id="price-note" name="price_note" maxlength="160" value="{{ entry_data.price_note|default:'' }}" placeholder="À renseigner si le prix change">
+</div>{% endif %}
 <label for="payment-method">Mode de paiement</label><select id="payment-method" name="payment_method" required style="display:block;margin-bottom:.8rem">
-<option value="" disabled selected>Choisir un mode</option>
-{% for value, label in payment_methods %}{% if value != "unknown" %}<option value="{{ value }}">{{ label }}</option>{% endif %}{% endfor %}
+<option value="" disabled{% if not entry_data.payment_method %} selected{% endif %}>Choisir un mode</option>
+{% for value, label in payment_methods %}{% if value != "unknown" %}<option value="{{ value }}"{% if entry_data.payment_method == value %} selected{% endif %}>{{ label }}</option>{% endif %}{% endfor %}
 </select><button>Enregistrer la prestation</button></form></section>
 {% endif %}
 <div id="receipts"><div class="metrics"><div class="metric">Total encaissé<strong>{{ total }}</strong>{{ count }} prestation{{ count|pluralize }}</div>
 {% for name, subtotal, num in totals %}<div class="metric">{{ name }}<strong>{{ subtotal }}</strong>{{ num }} prestation{{ num|pluralize }}</div>{% endfor %}</div>
-<section><h2>{% if user.is_staff %}Détail des encaissements{% else %}Mes prestations du jour{% endif %}</h2><div class="tablewrap"><table><thead><tr><th>Heure</th>{% if user.is_staff %}<th>Coiffeur</th>{% endif %}<th>Montant</th><th>Mode</th>{% if user.is_staff %}<th>Suivi</th>{% endif %}</tr></thead><tbody>
-{% for entry, formatted, edits in rows %}<tr><td>{{ entry.created|date:"H:i" }}</td>{% if user.is_staff %}<td>{{ entry.stylist.first_name }}</td>{% endif %}<td><strong>{{ formatted }}</strong></td><td>{{ entry.get_payment_method_display }}</td>{% if user.is_staff %}<td>
+<section><h2>{% if user.is_staff %}Détail des encaissements{% else %}Mes prestations du jour{% endif %}</h2><div class="tablewrap"><table><thead><tr><th>Heure</th>{% if user.is_staff %}<th>Coiffeur</th>{% endif %}<th>Prestation</th><th>Montant</th><th>Mode</th>{% if user.is_staff %}<th>Suivi</th>{% endif %}</tr></thead><tbody>
+{% for entry, formatted, edits in rows %}<tr><td>{{ entry.created|date:"H:i" }}</td>{% if user.is_staff %}<td>{{ entry.stylist.first_name }}</td>{% endif %}<td>{{ entry.catalog_name|default:"Saisie libre" }}{% if user.is_staff and entry.price_note %}<br><small>{{ entry.price_note }}</small>{% endif %}</td>
+<td><strong>{{ formatted }}</strong></td><td>{{ entry.get_payment_method_display }}</td>{% if user.is_staff %}<td>
 <details><summary>Corriger{% if edits %} · {{ edits|length }} correction{{ edits|length|pluralize }}{% endif %}</summary>
 <form class="adjust" method="post" action="/prestations/{{ entry.pk }}/correction/?date={{ date }}">{% csrf_token %}<input type="hidden" name="previous" value="{{ entry.cents }}"><input type="hidden" name="previous_method" value="{{ entry.payment_method }}"><label for="amount-{{ entry.pk }}">Nouveau montant (€)</label><input id="amount-{{ entry.pk }}" name="amount" inputmode="decimal" value="{{ entry.amount_input }}" required>
 <label for="mode-{{ entry.pk }}">Mode de paiement</label><select id="mode-{{ entry.pk }}" name="payment_method">
 {% for value, label in payment_methods %}<option value="{{ value }}"{% if value == entry.payment_method %} selected{% endif %}>{{ label }}</option>{% endfor %}
 </select><button>Valider</button></form>
 {% for edit, before, after in edits %}<p>{{ edit.created|date:"d/m/Y H:i" }} · {{ edit.actor.email }} · {{ before }} → {{ after }}{% if edit.before_method and edit.before_method != edit.after_method %} · {{ edit.get_before_method_display }} → {{ edit.get_after_method_display }}{% endif %}</p>{% endfor %}
-</details></td>{% endif %}</tr>{% empty %}<tr><td colspan="{% if user.is_staff %}5{% else %}3{% endif %}">Aucune prestation enregistrée.</td></tr>{% endfor %}</tbody></table></div></section></div>
+</details></td>{% endif %}</tr>{% empty %}<tr><td colspan="{% if user.is_staff %}6{% else %}4{% endif %}">Aucune prestation enregistrée.</td></tr>{% endfor %}</tbody></table></div></section></div>
 {% endif %}
 </main>
 {% if user.is_authenticated %}<script>
 const logoutForm = document.querySelector('#logout');
+const picks = document.querySelector('.catalog-picks');
+if (picks) {
+  const amount = document.querySelector('#amount');
+  const note = document.querySelector('#price-note');
+  const noteRow = document.querySelector('#price-note-row');
+  function updatePriceNote() {
+    const chosen = picks.querySelector('input:checked');
+    const price = chosen?.dataset.price;
+    const adjusted = !!price && amount.value.trim() !== '' &&
+      Number(amount.value.trim().replace(',', '.')) !== Number(price);
+    noteRow.hidden = !adjusted;
+    note.required = adjusted;
+    amount.required = !price;
+  }
+  picks.addEventListener('change', event => {
+    amount.value = event.target.dataset.price || '';
+    note.value = '';
+    updatePriceNote();
+  });
+  amount.addEventListener('input', updatePriceNote);
+  updatePriceNote();
+}
 const deadline = Date.now() + 300000;
 const status = document.querySelector('#live-status');
 let refreshing = false;

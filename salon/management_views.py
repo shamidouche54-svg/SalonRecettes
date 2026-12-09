@@ -10,7 +10,7 @@ from django.shortcuts import get_object_or_404, redirect
 from django.utils import formats, timezone
 from django.views.decorators.http import require_POST
 
-from .models import Customer, DailyReconciliation, PaymentMethod, Service
+from .models import CatalogItem, Customer, DailyReconciliation, PaymentMethod, Service
 from .views import euros, protected, screen
 
 
@@ -185,3 +185,30 @@ def reconciliation(request):
         form=form, rows=rows, recorded=recorded, balanced=balanced and not unknown,
         unknown=euros(unknown) if unknown else "", total=euros(sum(totals.values())),
     )
+
+
+class CatalogForm(forms.ModelForm):
+    price = forms.DecimalField(label="Prix (€)", min_value=Decimal("0.01"), max_digits=8,
+                               decimal_places=2, localize=True)
+
+    class Meta:
+        model = CatalogItem
+        fields = ["name", "price", "position", "active"]
+        labels = {"name": "Nom de la prestation", "position": "Ordre d’affichage", "active": "Visible par les coiffeurs"}
+
+    def save(self, commit=True):
+        self.instance.cents = int(self.cleaned_data["price"] * 100)
+        return super().save(commit=commit)
+
+
+@protected(admin=True)
+def catalog(request, pk=None):
+    item = get_object_or_404(CatalogItem, pk=pk) if pk is not None else None
+    data = request.POST if request.method == "POST" else None
+    initial = {"price": Decimal(item.cents) / 100} if item else {}
+    form = CatalogForm(data, instance=item, initial=initial)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        return redirect("catalog")
+    entries = [(entry, euros(entry.cents)) for entry in CatalogItem.objects.all()]
+    return screen(request, "catalog", items=entries, item=item, form=form)

@@ -25,7 +25,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from .models import AccessLink, Attempt, Correction, PaymentMethod, Profile, Service
+from .models import AccessLink, Attempt, CatalogItem, Correction, PaymentMethod, Profile, Service
 
 User = get_user_model()
 
@@ -208,7 +208,7 @@ def amount(request):
         raise ValueError("Saisissez un montant positif avec deux décimales au maximum.")
     return int(Decimal(value)*100)
 
-def ledger(request, error=""):
+def ledger(request, error="", entry_data=None):
     today = timezone.localdate()
     selected = today
     if request.user.is_staff:
@@ -233,7 +233,9 @@ def ledger(request, error=""):
         rows.append((entry, euros(entry.cents), [(c, euros(c.before), euros(c.after)) for c in entry.corrections.all()]))
     return screen(request, "dashboard", date=selected.isoformat(), rows=rows, total=euros(total),
                   totals=[(name, euros(cents), count) for name, cents, count in totals.values()],
-                  count=len(rows), request_id=uuid.uuid4(), error=error, payment_methods=PaymentMethod.choices)
+                  count=len(rows), request_id=uuid.uuid4(), error=error, payment_methods=PaymentMethod.choices,
+                  catalog_items=CatalogItem.objects.filter(active=True) if not request.user.is_staff else (),
+                  entry_data=entry_data or {})
 
 @protected()
 def dashboard(request):
@@ -245,16 +247,40 @@ def record(request):
     if request.user.is_staff:
         return HttpResponseForbidden()
     try:
-        cents = amount(request)
         request_id = uuid.UUID(request.POST.get("request_id", ""))
     except ValueError:
-        return ledger(request, "Saisissez un montant positif avec deux décimales au maximum.")
-    method = request.POST.get("payment_method", PaymentMethod.UNKNOWN)
-    if method not in PaymentMethod.values:
-        return ledger(request, "Sélectionnez un mode de paiement proposé.")
-    Service.objects.get_or_create(
-        request_id=request_id, defaults={"stylist": request.user, "cents": cents, "payment_method": method}
-    )
+        return ledger(request, "Rechargez la page avant d’enregistrer la prestation.", request.POST)
+    if Service.objects.filter(request_id=request_id, stylist=request.user).exists():
+        return redirect("/?saved=1")
+
+    try:
+        method = request.POST.get("payment_method", PaymentMethod.UNKNOWN)
+        if method not in PaymentMethod.values:
+            raise ValueError("Sélectionnez un mode de paiement proposé.")
+        selection = request.POST.get("catalog_item", "")
+        item = None
+        note = request.POST.get("price_note", "").strip()
+        if len(note) > 160:
+            raise ValueError("Le motif est limité à 160 caractères.")
+        if selection:
+            identifier, separator, price = selection.partition(":")
+            if not separator or not re.fullmatch(r"[0-9]{1,15}", identifier) or not re.fullmatch(r"[0-9]{1,8}", price):
+                raise ValueError("Choisissez une prestation dans le catalogue.")
+            item = CatalogItem.objects.filter(pk=int(identifier), active=True, cents=int(price)).first()
+            if item is None:
+                raise ValueError("Cette prestation a changé. Sélectionnez-la de nouveau.")
+
+        cents = amount(request) if request.POST.get("amount", "").strip() or item is None else item.cents
+        if item and cents != item.cents and not note:
+            raise ValueError("Indiquez le motif de l’écart avec le prix du catalogue.")
+    except ValueError as error:
+        return ledger(request, str(error), request.POST)
+
+    Service.objects.get_or_create(request_id=request_id, defaults={
+        "stylist": request.user, "cents": cents, "payment_method": method,
+        "catalog_item": item, "catalog_name": item.name if item else "",
+        "catalog_price_cents": item.cents if item else None, "price_note": note if item else "",
+    })
     return redirect("/?saved=1")
 
 @require_POST

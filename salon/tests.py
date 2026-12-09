@@ -180,3 +180,39 @@ class SalonTests(TestCase):
         values["cash"] = "25,00"
         self.assertEqual(manager.post("/cloture/", values).status_code, 302)
         self.assertContains(manager.get("/cloture/"), "Les montants concordent")
+
+    def test_catalogue_price_snapshot_and_discount_reason(self):
+        from .models import CatalogItem
+
+        manager = self.manager()
+        self.assertEqual(manager.post("/catalogue/", {
+            "name": "Coupe + barbe", "price": "25,50", "active": "on", "position": "0",
+        }).status_code, 302)
+        item = CatalogItem.objects.get(name="Coupe + barbe")
+        self.sign_in(self.client, self.stylist)
+        self.assertContains(self.client.get("/"), "Coupe + barbe")
+        self.assertEqual(self.client.get("/catalogue/").status_code, 403)
+
+        preset = {"request_id": str(uuid.uuid4()), "catalog_item": item.selection, "payment_method": "card"}
+        self.assertEqual(self.client.post("/prestations/", preset).status_code, 302)
+        first = Service.objects.get(request_id=preset["request_id"])
+        self.assertEqual((first.cents, first.catalog_price_cents), (2550, 2550))
+
+        discount = {**preset, "request_id": str(uuid.uuid4()), "amount": "20,00"}
+        page = self.client.post("/prestations/", discount)
+        self.assertContains(page, "Indiquez le motif")
+        self.assertContains(page, 'value="20,00"')
+        self.assertEqual(self.client.post("/prestations/", {**discount, "price_note": "Offre duo"}).status_code, 302)
+        reduced = Service.objects.get(request_id=discount["request_id"])
+        self.assertEqual((reduced.cents, reduced.catalog_price_cents, reduced.price_note), (2000, 2550, "Offre duo"))
+
+        item.name = "Formule classique"
+        item.cents = 3000
+        item.save()
+        self.assertContains(self.client.post("/prestations/", {**preset, "request_id": str(uuid.uuid4())}),
+                            "Cette prestation a changé")
+        first.refresh_from_db()
+        self.assertEqual((first.catalog_name, first.catalog_price_cents), ("Coupe + barbe", 2550))
+        item.active = False
+        item.save()
+        self.assertNotContains(self.client.get("/"), 'data-price="30.00"')
