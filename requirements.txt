@@ -2,3 +2,5 @@ Django>=5.2,<5.3
 argon2-cffi>=23.1
 pyotp>=2.9,<3
 gunicorn>=23,<24
+dj-database-url>=2.3,<4
+psycopg[binary]>=3.2,<4

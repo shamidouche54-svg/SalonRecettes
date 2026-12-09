@@ -46,12 +46,20 @@ Le tableau de bord du gérant se synchronise toutes les cinq secondes pendant qu
 
 Construisez l’image avec `docker build -t salon-recettes .`. Démarrez un conteneur avec les variables de production décrites plus haut, derrière un proxy HTTPS. Montez un volume persistant sous `/data` et définissez `SALON_DB=/data/salon.sqlite3`. Le démarrage applique les migrations. Créez ensuite le premier gérant avec `docker exec -it <conteneur> python manage.py createsuperuser` en utilisant son adresse e-mail comme identifiant et comme adresse de contact.
 
-## Déploiement sur Render
+## Déploiement gratuit sur Render et Neon
 
-Créez un Blueprint Render à partir du dépôt GitHub privé. Le fichier
-`render.yaml` prévoit un service Starter et un disque persistant de 1 Go.
-Render fournit l’adresse HTTPS et la clé secrète est générée dans le service.
-Une fois le déploiement terminé, créez le compte gérant dans le Shell Render
-avec `python manage.py createsuperuser`. Ajoutez les variables SMTP dans Render
-pour activer les invitations et les réinitialisations par e-mail. Utilisez
-l’adresse publique du service dans les deux interfaces, web et Android.
+Créez un projet PostgreSQL Neon dans une région européenne et renseignez
+sa chaîne de connexion dans le secret `DATABASE_URL` du Blueprint Render.
+Le service exige une connexion PostgreSQL chiffrée et applique les migrations
+au démarrage. Il ne revient pas à SQLite si le secret est absent.
+
+Dans Render, ajoutez `SALON_ADMIN_EMAIL` et le secret `SALON_ADMIN_PASSWORD`
+pour créer le premier gérant au prochain démarrage. Retirez le secret
+d’initialisation après la première connexion et activez le TOTP. Lorsque le
+gérant existe, les variables ne changent pas son mot de passe.
+
+Pour envoyer les invitations et les réinitialisations, ajoutez le secret
+`SALON_RESEND_API_KEY` et définissez `SALON_FROM` sur une adresse d’un domaine
+vérifié auprès de Resend. Le client contacte l’API par HTTPS.
+
+L’adresse HTTPS fournie par Render sert dans le navigateur et dans l’APK.

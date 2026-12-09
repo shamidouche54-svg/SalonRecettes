@@ -6,4 +6,4 @@ COPY manage.py .
 COPY salon salon
 ENV PYTHONUNBUFFERED=1
 EXPOSE 8000
-CMD ["sh", "-c", "python manage.py migrate --noinput && exec gunicorn --bind 0.0.0.0:8000 salon.wsgi"]
+CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py bootstrap_manager && exec gunicorn --bind 0.0.0.0:8000 salon.wsgi"]

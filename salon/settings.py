@@ -47,3 +47,16 @@ EMAIL_HOST_USER = os.getenv("SALON_SMTP_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("SALON_SMTP_PASSWORD", "")
 EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = os.getenv("SALON_FROM", "salon@localhost")
+
+database_url = os.getenv("DATABASE_URL")
+if os.getenv("SALON_REQUIRE_POSTGRES") == "1" and not database_url:
+    raise RuntimeError("Configurer DATABASE_URL avant le déploiement.")
+if database_url:
+    import dj_database_url
+
+    database = dj_database_url.parse(database_url, ssl_require=True)
+    if database["ENGINE"] != "django.db.backends.postgresql":
+        raise RuntimeError("DATABASE_URL doit pointer vers PostgreSQL.")
+    DATABASES["default"] = database
+if os.getenv("SALON_RESEND_API_KEY"):
+    EMAIL_BACKEND = "salon.email.ResendBackend"
