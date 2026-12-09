@@ -3,6 +3,7 @@ from . import management_views as management
 from . import views as v
 
 urlpatterns = [
+    path("cloture/", management.reconciliation, name="reconciliation"),
     path("analyses/", management.analytics, name="analytics"),
     path("clients/", management.customers, name="customers"),
     path("clients/nouveau/", management.customer_form, name="customer_new"),

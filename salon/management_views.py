@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django import forms
@@ -10,7 +10,7 @@ from django.shortcuts import get_object_or_404, redirect
 from django.utils import formats, timezone
 from django.views.decorators.http import require_POST
 
-from .models import Customer, Service
+from .models import Customer, DailyReconciliation, PaymentMethod, Service
 from .views import euros, protected, screen
 
 
@@ -127,3 +127,61 @@ def customer_service(request, pk):
         if not Service.objects.filter(pk=service_id, customer__isnull=True).update(customer=customer):
             return redirect(f"/clients/{customer.pk}/?indisponible=1")
     return redirect("customer", pk=customer.pk)
+
+class ReconciliationForm(forms.Form):
+    card = forms.DecimalField(label="Carte (€)", min_value=0, max_digits=8, decimal_places=2, localize=True)
+    cash = forms.DecimalField(label="Espèces (€)", min_value=0, max_digits=8, decimal_places=2, localize=True)
+    other = forms.DecimalField(label="Autres (€)", min_value=0, max_digits=8, decimal_places=2, localize=True)
+    notes = forms.CharField(label="Note de contrôle", max_length=500, required=False,
+                            widget=forms.Textarea(attrs={"rows": 2}))
+
+
+@protected(admin=True)
+def reconciliation(request):
+    today = timezone.localdate()
+    raw_day = (request.POST if request.method == "POST" else request.GET).get("date", today.isoformat())
+    try:
+        selected = date.fromisoformat(raw_day)
+        if selected > today or selected.year < 2000:
+            raise ValueError
+    except ValueError:
+        if request.method == "POST":
+            return screen(request, "reconciliation", error="La date saisie est invalide.",
+                          selected=today.isoformat(), latest=today.isoformat())
+        selected = today
+
+    recorded = DailyReconciliation.objects.filter(day=selected).select_related("reviewer").first()
+    initial = {"card": 0, "cash": 0, "other": 0}
+    if recorded:
+        initial = {field: Decimal(getattr(recorded, field + "_cents")) / 100 for field in initial}
+        initial["notes"] = recorded.notes
+    form = ReconciliationForm(request.POST if request.method == "POST" else None, initial=initial)
+    if request.method == "POST" and form.is_valid():
+        values = {field + "_cents": int(form.cleaned_data[field] * 100) for field in ("card", "cash", "other")}
+        DailyReconciliation.objects.update_or_create(
+            day=selected, defaults={**values, "notes": form.cleaned_data["notes"], "reviewer": request.user}
+        )
+        return redirect(f"/cloture/?date={selected.isoformat()}&enregistre=1")
+
+    totals = {
+        row["payment_method"]: row["cents"] for row in
+        Service.objects.filter(created__date=selected).values("payment_method").annotate(cents=Sum("cents"))
+    }
+    methods = (PaymentMethod.CARD, PaymentMethod.CASH, PaymentMethod.OTHER)
+    fields = dict(zip(methods, ("card_cents", "cash_cents", "other_cents")))
+    rows = []
+    balanced = bool(recorded)
+    for method, field in fields.items():
+        logged = totals.get(method, 0)
+        reference = getattr(recorded, field) if recorded else None
+        delta = logged - reference if reference is not None else None
+        if delta:
+            balanced = False
+        rows.append((method.label, euros(logged), euros(reference) if recorded else "—",
+                     euros(delta) if delta is not None else "—", bool(delta)))
+    unknown = totals.get(PaymentMethod.UNKNOWN, 0)
+    return screen(
+        request, "reconciliation", selected=selected.isoformat(), latest=today.isoformat(),
+        form=form, rows=rows, recorded=recorded, balanced=balanced and not unknown,
+        unknown=euros(unknown) if unknown else "", total=euros(sum(totals.values())),
+    )

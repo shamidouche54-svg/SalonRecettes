@@ -38,7 +38,7 @@ textarea{width:100%;resize:vertical}.customer-form{max-width:40rem}.customer-for
 <header><strong class="brand">Salon Recettes</strong>
 {% if user.is_authenticated %}
 <nav><span>{{ user.first_name|default:user.email }}</span>
-<a href="/">Recettes</a>{% if user.is_staff %}<a href="{% url 'analytics' %}">Analyses</a><a href="{% url 'customers' %}">Clients</a><a href="/comptes/">Équipe</a>{% endif %}
+<a href="/">Recettes</a>{% if user.is_staff %}<a href="{% url 'analytics' %}">Analyses</a><a href="{% url 'reconciliation' %}">Clôture</a><a href="{% url 'customers' %}">Clients</a><a href="/comptes/">Équipe</a>{% endif %}
 <form id="logout" method="post" action="/deconnexion/">{% csrf_token %}<button class="secondary">Changer de compte</button></form></nav>
 {% endif %}</header>
 <main>
@@ -68,6 +68,8 @@ textarea{width:100%;resize:vertical}.customer-form{max-width:40rem}.customer-for
 <section class="auth"><h1>Choisir un mot de passe</h1><form method="post">{% csrf_token %}<label for="password">Nouveau mot de passe</label><input id="password" name="password" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required><button>Enregistrer le mot de passe</button></form></section>
 {% elif page == 'invalid' %}
 <section class="auth"><h1>Lien indisponible</h1><p>Ce lien est expiré, invalide ou a déjà été utilisé.</p><a href="/oubli/">Demander un nouveau lien de réinitialisation</a></section>
+{% elif page == 'reconciliation' %}
+{% include 'management/reconciliation.html' %}
 {% elif page == 'analytics' %}
 {% include 'management/analytics.html' %}
 {% elif page == 'customers' %}
@@ -96,16 +98,23 @@ textarea{width:100%;resize:vertical}.customer-form{max-width:40rem}.customer-for
 <section><h1>Enregistrer une prestation</h1>
 {% if request.GET.saved == "1" %}<p class="notice" role="status">Prestation enregistrée.</p>{% endif %}
 <form method="post" action="/prestations/">{% csrf_token %}<input type="hidden" name="request_id" value="{{ request_id }}">
-<label for="amount">Montant encaissé (€)</label><input id="amount" name="amount" inputmode="decimal" placeholder="0,00" maxlength="9" required><button>Enregistrer la prestation</button></form></section>
+<label for="amount">Montant encaissé (€)</label><input id="amount" name="amount" inputmode="decimal" placeholder="0,00" maxlength="9" required>
+<label for="payment-method">Mode de paiement</label><select id="payment-method" name="payment_method" required style="display:block;margin-bottom:.8rem">
+<option value="" disabled selected>Choisir un mode</option>
+{% for value, label in payment_methods %}{% if value != "unknown" %}<option value="{{ value }}">{{ label }}</option>{% endif %}{% endfor %}
+</select><button>Enregistrer la prestation</button></form></section>
 {% endif %}
 <div id="receipts"><div class="metrics"><div class="metric">Total encaissé<strong>{{ total }}</strong>{{ count }} prestation{{ count|pluralize }}</div>
 {% for name, subtotal, num in totals %}<div class="metric">{{ name }}<strong>{{ subtotal }}</strong>{{ num }} prestation{{ num|pluralize }}</div>{% endfor %}</div>
-<section><h2>{% if user.is_staff %}Détail des encaissements{% else %}Mes prestations du jour{% endif %}</h2><div class="tablewrap"><table><thead><tr><th>Heure</th>{% if user.is_staff %}<th>Coiffeur</th>{% endif %}<th>Montant</th>{% if user.is_staff %}<th>Suivi</th>{% endif %}</tr></thead><tbody>
-{% for entry, formatted, edits in rows %}<tr><td>{{ entry.created|date:"H:i" }}</td>{% if user.is_staff %}<td>{{ entry.stylist.first_name }}</td>{% endif %}<td><strong>{{ formatted }}</strong></td>{% if user.is_staff %}<td>
+<section><h2>{% if user.is_staff %}Détail des encaissements{% else %}Mes prestations du jour{% endif %}</h2><div class="tablewrap"><table><thead><tr><th>Heure</th>{% if user.is_staff %}<th>Coiffeur</th>{% endif %}<th>Montant</th><th>Mode</th>{% if user.is_staff %}<th>Suivi</th>{% endif %}</tr></thead><tbody>
+{% for entry, formatted, edits in rows %}<tr><td>{{ entry.created|date:"H:i" }}</td>{% if user.is_staff %}<td>{{ entry.stylist.first_name }}</td>{% endif %}<td><strong>{{ formatted }}</strong></td><td>{{ entry.get_payment_method_display }}</td>{% if user.is_staff %}<td>
 <details><summary>Corriger{% if edits %} · {{ edits|length }} correction{{ edits|length|pluralize }}{% endif %}</summary>
-<form class="adjust" method="post" action="/prestations/{{ entry.pk }}/correction/?date={{ date }}">{% csrf_token %}<input type="hidden" name="previous" value="{{ entry.cents }}"><label for="amount-{{ entry.pk }}">Nouveau montant (€)</label><input id="amount-{{ entry.pk }}" name="amount" inputmode="decimal" required><button>Valider</button></form>
-{% for edit, before, after in edits %}<p>{{ edit.created|date:"d/m/Y H:i" }} · {{ edit.actor.email }} · {{ before }} → {{ after }}</p>{% endfor %}
-</details></td>{% endif %}</tr>{% empty %}<tr><td colspan="{% if user.is_staff %}4{% else %}2{% endif %}">Aucune prestation enregistrée.</td></tr>{% endfor %}</tbody></table></div></section></div>
+<form class="adjust" method="post" action="/prestations/{{ entry.pk }}/correction/?date={{ date }}">{% csrf_token %}<input type="hidden" name="previous" value="{{ entry.cents }}"><input type="hidden" name="previous_method" value="{{ entry.payment_method }}"><label for="amount-{{ entry.pk }}">Nouveau montant (€)</label><input id="amount-{{ entry.pk }}" name="amount" inputmode="decimal" value="{{ entry.amount_input }}" required>
+<label for="mode-{{ entry.pk }}">Mode de paiement</label><select id="mode-{{ entry.pk }}" name="payment_method">
+{% for value, label in payment_methods %}<option value="{{ value }}"{% if value == entry.payment_method %} selected{% endif %}>{{ label }}</option>{% endfor %}
+</select><button>Valider</button></form>
+{% for edit, before, after in edits %}<p>{{ edit.created|date:"d/m/Y H:i" }} · {{ edit.actor.email }} · {{ before }} → {{ after }}{% if edit.before_method and edit.before_method != edit.after_method %} · {{ edit.get_before_method_display }} → {{ edit.get_after_method_display }}{% endif %}</p>{% endfor %}
+</details></td>{% endif %}</tr>{% empty %}<tr><td colspan="{% if user.is_staff %}5{% else %}3{% endif %}">Aucune prestation enregistrée.</td></tr>{% endfor %}</tbody></table></div></section></div>
 {% endif %}
 </main>
 {% if user.is_authenticated %}<script>

@@ -25,7 +25,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from .models import AccessLink, Attempt, Correction, Profile, Service
+from .models import AccessLink, Attempt, Correction, PaymentMethod, Profile, Service
 
 User = get_user_model()
 
@@ -233,7 +233,7 @@ def ledger(request, error=""):
         rows.append((entry, euros(entry.cents), [(c, euros(c.before), euros(c.after)) for c in entry.corrections.all()]))
     return screen(request, "dashboard", date=selected.isoformat(), rows=rows, total=euros(total),
                   totals=[(name, euros(cents), count) for name, cents, count in totals.values()],
-                  count=len(rows), request_id=uuid.uuid4(), error=error)
+                  count=len(rows), request_id=uuid.uuid4(), error=error, payment_methods=PaymentMethod.choices)
 
 @protected()
 def dashboard(request):
@@ -249,7 +249,12 @@ def record(request):
         request_id = uuid.UUID(request.POST.get("request_id", ""))
     except ValueError:
         return ledger(request, "Saisissez un montant positif avec deux décimales au maximum.")
-    Service.objects.get_or_create(request_id=request_id, defaults={"stylist": request.user, "cents": cents})
+    method = request.POST.get("payment_method", PaymentMethod.UNKNOWN)
+    if method not in PaymentMethod.values:
+        return ledger(request, "Sélectionnez un mode de paiement proposé.")
+    Service.objects.get_or_create(
+        request_id=request_id, defaults={"stylist": request.user, "cents": cents, "payment_method": method}
+    )
     return redirect("/?saved=1")
 
 @require_POST
@@ -261,11 +266,20 @@ def correct(request, pk):
         previous = int(request.POST.get("previous", ""))
     except ValueError as error:
         return ledger(request, str(error))
-    if cents != previous:
+    previous_method = request.POST.get("previous_method", entry.payment_method)
+    method = request.POST.get("payment_method", entry.payment_method)
+    if method not in PaymentMethod.values or previous_method not in PaymentMethod.values:
+        return ledger(request, "Sélectionnez un mode de paiement proposé.")
+    if cents != previous or method != previous_method:
         with transaction.atomic():
-            if not Service.objects.filter(pk=pk, cents=previous).update(cents=cents):
-                return ledger(request, "Le montant a changé. Vérifiez la prestation avant de corriger.")
-            Correction.objects.create(service=entry, actor=request.user, before=previous, after=cents)
+            if not Service.objects.filter(pk=pk, cents=previous, payment_method=previous_method).update(
+                cents=cents, payment_method=method,
+            ):
+                return ledger(request, "La prestation a changé. Vérifiez la saisie avant de corriger.")
+            Correction.objects.create(
+                service=entry, actor=request.user, before=previous, after=cents,
+                before_method=previous_method, after_method=method,
+            )
     return redirect("/?date=" + timezone.localtime(entry.created).date().isoformat())
 
 def account_screen(request, *, notice="", error="", invitation=""):

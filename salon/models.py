@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.conf import settings
 from django.db import models
 
@@ -16,7 +18,16 @@ class Customer(models.Model):
         return self.name
 
 
+class PaymentMethod(models.TextChoices):
+    UNKNOWN = "unknown", "Non renseigné"
+    CARD = "card", "Carte"
+    CASH = "cash", "Espèces"
+    OTHER = "other", "Autre"
+
+
 class Service(models.Model):
+    payment_method = models.CharField(max_length=10, choices=PaymentMethod.choices,
+                                      default=PaymentMethod.UNKNOWN)
     customer = models.ForeignKey(Customer, null=True, blank=True, on_delete=models.SET_NULL,
                                  related_name="services")
     stylist = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
@@ -24,11 +35,17 @@ class Service(models.Model):
     created = models.DateTimeField(auto_now_add=True, db_index=True)
     request_id = models.UUIDField(unique=True)
 
+    @property
+    def amount_input(self):
+        return f"{Decimal(self.cents) / 100:.2f}"
+
 class Correction(models.Model):
     service = models.ForeignKey(Service, related_name="corrections", on_delete=models.PROTECT)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     before = models.PositiveIntegerField()
     after = models.PositiveIntegerField()
+    before_method = models.CharField(max_length=10, choices=PaymentMethod.choices, blank=True)
+    after_method = models.CharField(max_length=10, choices=PaymentMethod.choices, blank=True)
     created = models.DateTimeField(auto_now_add=True)
 
 class AccessLink(models.Model):
@@ -42,3 +59,13 @@ class Attempt(models.Model):
     key = models.CharField(max_length=64, unique=True)
     window = models.DateTimeField()
     count = models.PositiveIntegerField(default=0)
+
+
+class DailyReconciliation(models.Model):
+    day = models.DateField(unique=True)
+    card_cents = models.PositiveIntegerField()
+    cash_cents = models.PositiveIntegerField()
+    other_cents = models.PositiveIntegerField()
+    notes = models.CharField(max_length=500, blank=True)
+    reviewer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    updated_at = models.DateTimeField(auto_now=True)

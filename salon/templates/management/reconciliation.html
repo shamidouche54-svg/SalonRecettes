@@ -1,0 +1,33 @@
+<section>
+  <h1>Clôture quotidienne</h1>
+  <form method="get" class="inline">
+    <div><label for="recon-date">Journée</label><input id="recon-date" type="date" name="date" value="{{ selected }}" max="{{ latest }}" required></div>
+    <button>Afficher</button>
+    <a href="/?date={{ selected }}">Voir les prestations du jour</a>
+  </form>
+</section>
+{% if form %}
+<section>
+  <h2>Rapprochement des montants</h2>
+  {% if request.GET.enregistre %}<p class="notice" role="status">Relevé de contrôle enregistré.</p>{% endif %}
+  {% if unknown %}<p class="error" role="status">{{ unknown }} sans mode de paiement renseigné. Vérifiez ces prestations avant de conclure le rapprochement.</p>{% endif %}
+  {% if balanced %}<p class="notice" role="status">Les montants concordent.</p>{% elif recorded and not unknown %}<p class="error" role="status">Des écarts restent à contrôler.</p>{% endif %}
+  <div class="tablewrap"><table>
+    <thead><tr><th>Mode</th><th>Saisi dans Salon Recettes</th><th>Relevé de référence</th><th>Écart</th></tr></thead>
+    <tbody>{% for method, logged, reference, delta, difference in rows %}<tr>
+      <td>{{ method }}</td><td>{{ logged }}</td><td>{{ reference }}</td><td>{% if difference %}<strong>{{ delta }}</strong>{% else %}{{ delta }}{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  <p style="margin-top:1rem">Total des prestations saisies <strong>{{ total }}</strong></p>
+  {% if recorded %}<p class="muted">Dernier contrôle par {{ recorded.reviewer.email }}, le {{ recorded.updated_at|date:"d/m/Y à H:i" }}.</p>{% endif %}
+</section>
+<section>
+  <h2>Relevé de référence</h2>
+  <p>Indiquez les montants encaissés sur la journée d’après vos justificatifs. Pour les espèces, excluez le fonds de caisse.</p>
+  <form method="post" class="customer-form">
+    {% csrf_token %}<input type="hidden" name="date" value="{{ selected }}">
+    {{ form.as_p }}
+    <button>Enregistrer le contrôle</button>
+  </form>
+</section>
+{% endif %}

@@ -158,3 +158,25 @@ class SalonTests(TestCase):
         self.assertEqual(payload["sender"], {"email": "salon@example.com", "name": "Salon Recettes"})
         self.assertEqual(payload["to"], [{"email": "lina@example.com"}])
         self.assertIn("/acces/", payload["textContent"])
+
+    def test_daily_reconciliation_flags_gaps_and_uncategorized_entries(self):
+        manager = self.manager()
+        today = timezone.localdate().isoformat()
+        Service.objects.create(stylist=self.stylist, cents=2500, request_id=uuid.uuid4(),
+                                       payment_method="cash")
+        pending = Service.objects.create(stylist=self.other, cents=1800, request_id=uuid.uuid4())
+        self.sign_in(self.client, self.stylist)
+        self.assertEqual(self.client.get("/cloture/").status_code, 403)
+        values = {"date": today, "card": "18,00", "cash": "20,00", "other": "0", "notes": "Relevé de test"}
+        self.assertEqual(manager.post("/cloture/", values).status_code, 302)
+        page = manager.get("/cloture/")
+        self.assertContains(page, "18,00 € sans mode")
+        self.assertContains(page, "5,00 €")
+        self.assertNotContains(page, "Les montants concordent")
+        edit = {"amount": "18", "previous": "1800", "payment_method": "card", "previous_method": "unknown"}
+        self.assertEqual(manager.post(f"/prestations/{pending.pk}/correction/", edit).status_code, 302)
+        self.assertEqual(Correction.objects.get(service=pending).after_method, "card")
+        self.assertNotContains(manager.get("/cloture/"), "sans mode")
+        values["cash"] = "25,00"
+        self.assertEqual(manager.post("/cloture/", values).status_code, 302)
+        self.assertContains(manager.get("/cloture/"), "Les montants concordent")
