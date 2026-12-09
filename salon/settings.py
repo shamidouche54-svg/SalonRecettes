@@ -58,7 +58,9 @@ if database_url:
     if database["ENGINE"] != "django.db.backends.postgresql":
         raise RuntimeError("DATABASE_URL doit pointer vers PostgreSQL.")
     DATABASES["default"] = database
-if os.getenv("SALON_RESEND_API_KEY"):
+if os.getenv("SALON_BREVO_API_KEY"):
+    EMAIL_BACKEND = "salon.email.BrevoBackend"
+elif os.getenv("SALON_RESEND_API_KEY"):
     EMAIL_BACKEND = "salon.email.ResendBackend"
 
 CSRF_FAILURE_VIEW = "salon.views.csrf_failure"

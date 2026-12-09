@@ -63,3 +63,12 @@ Pour envoyer les invitations et les réinitialisations, ajoutez le secret
 vérifié auprès de Resend. Le client contacte l’API par HTTPS.
 
 L’adresse HTTPS fournie par Render est intégrée à l’APK et reste accessible dans un navigateur.
+
+
+### E-mails via Brevo
+
+Dans Brevo, validez une adresse d’expédition et créez une clé API pour l’envoi
+transactionnel. Dans les variables d’environnement Render, ajoutez le secret
+`SALON_BREVO_API_KEY` et définissez `SALON_FROM` sur l’adresse vérifiée.
+Redéployez pour activer les invitations et les réinitialisations par HTTPS.
+Brevo peut réécrire temporairement l’adresse d’envoi pour un domaine public.

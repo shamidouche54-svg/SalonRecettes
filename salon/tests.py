@@ -141,3 +141,20 @@ class SalonTests(TestCase):
         visit.refresh_from_db()
         self.assertIsNone(visit.customer_id)
         self.assertEqual(visit.cents, 2350)
+
+    @override_settings(EMAIL_BACKEND="salon.email.BrevoBackend", DEFAULT_FROM_EMAIL="Salon Recettes <salon@example.com>")
+    def test_brevo_invitation_uses_https_and_verified_sender(self):
+        import json
+        from unittest.mock import patch
+
+        manager = self.manager()
+        with patch.dict("os.environ", {"SALON_BREVO_API_KEY": "test-key"}), patch("salon.email.urlopen") as send:
+            response = manager.post("/comptes/", {"name": "Lina", "email": "lina@example.com"})
+        self.assertContains(response, "Invitation envoyée.")
+        request = send.call_args.args[0]
+        self.assertEqual(request.full_url, "https://api.brevo.com/v3/smtp/email")
+        self.assertEqual(request.get_header("Api-key"), "test-key")
+        payload = json.loads(request.data)
+        self.assertEqual(payload["sender"], {"email": "salon@example.com", "name": "Salon Recettes"})
+        self.assertEqual(payload["to"], [{"email": "lina@example.com"}])
+        self.assertIn("/acces/", payload["textContent"])
