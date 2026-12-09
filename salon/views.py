@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import re
 import secrets
@@ -5,8 +6,11 @@ import uuid
 from datetime import date, timedelta
 from decimal import Decimal
 from functools import wraps
+from io import BytesIO
 
 import pyotp
+import qrcode
+from qrcode.image.svg import SvgPathFillImage
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model, login, logout, password_validation
 from django.contrib.sessions.models import Session
@@ -114,7 +118,14 @@ def verify(request):
                         return redirect("/")
                     break
         error = "Code incorrect, déjà utilisé ou trop de tentatives."
-    return screen(request, "otp", error=error, setup_key=secret if setup else "")
+    qr_code = ""
+    if setup:
+        uri = pyotp.TOTP(secret).provisioning_uri(name=user.email, issuer_name="Salon Recettes")
+        qr_image = qrcode.make(uri, image_factory=SvgPathFillImage)
+        svg = BytesIO()
+        qr_image.save(svg)
+        qr_code = "data:image/svg+xml;base64," + base64.b64encode(svg.getvalue()).decode("ascii")
+    return screen(request, "otp", error=error, setup_key=secret if setup else "", qr_code=qr_code)
 
 @require_POST
 def signout(request):

@@ -25,7 +25,10 @@ class SalonTests(TestCase):
         client = Client()
         self.assertRedirects(self.sign_in(client, self.admin), "/verification/", fetch_redirect_response=False)
         self.assertEqual(client.get("/").status_code, 302)
-        setup = client.get("/verification/").context["setup_key"]
+        enrollment = client.get("/verification/")
+        self.assertContains(enrollment, "data:image/svg+xml;base64,")
+        self.assertIn("no-store", enrollment.headers["Cache-Control"])
+        setup = enrollment.context["setup_key"]
         self.assertEqual(client.post("/verification/", {"code": "invalid"}).status_code, 200)
         self.assertEqual(client.post("/verification/", {"code": pyotp.TOTP(setup).now()}).status_code, 302)
         self.assertEqual(client.get("/").status_code, 200)
