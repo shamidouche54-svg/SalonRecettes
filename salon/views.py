@@ -285,3 +285,11 @@ def account_action(request, pk):
                       notice="Invitation envoyée." if success else "",
                       error="" if success else "L’envoi de l’invitation a échoué.")
     return redirect("/comptes/")
+
+
+@never_cache
+def csrf_failure(request, reason=""):
+    from django.middleware.csrf import rotate_token
+
+    rotate_token(request)
+    return render(request, "salon.html", {"page": "csrf_failure"}, status=403)

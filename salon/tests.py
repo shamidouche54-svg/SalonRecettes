@@ -82,3 +82,15 @@ class SalonTests(TestCase):
         self.assertContains(response, "17,00 €")
         self.assertNotIn("sessionid", response.cookies)
         self.assertIn("no-store", response.headers["Cache-Control"])
+
+    def test_csrf_recovery_keeps_protection_and_refreshes_cookie(self):
+        client = Client(enforce_csrf_checks=True)
+        invalid = client.post("/connexion/", {"email": self.stylist.username})
+        self.assertContains(invalid, "Reprendre la connexion", status_code=403)
+        self.assertIn("csrftoken", invalid.cookies)
+        self.assertIn("no-store", invalid.headers["Cache-Control"])
+        client.get("/connexion/")
+        token = client.cookies["csrftoken"].value
+        response = client.post("/connexion/", {"email": self.stylist.username, "password": self.password,
+                                                "csrfmiddlewaretoken": token})
+        self.assertEqual(response.status_code, 302)

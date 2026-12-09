@@ -60,3 +60,5 @@ if database_url:
     DATABASES["default"] = database
 if os.getenv("SALON_RESEND_API_KEY"):
     EMAIL_BACKEND = "salon.email.ResendBackend"
+
+CSRF_FAILURE_VIEW = "salon.views.csrf_failure"
