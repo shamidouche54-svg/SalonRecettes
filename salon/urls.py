@@ -1,8 +1,14 @@
 from django.urls import path
+from . import loyalty_views as loyalty
 from . import management_views as management
 from . import views as v
 
 urlpatterns = [
+    path("fidelite/", loyalty.scan, name="loyalty_scan"),
+    path("fidelite/valider/", loyalty.record_loyalty, name="loyalty_record"),
+    path("fidelite/cartes/", loyalty.manager_cards, name="loyalty_cards"),
+    path("fidelite/cartes/<int:pk>/", loyalty.manager_card, name="loyalty_card"),
+    path("assets/jsqr-1.4.0.min.js", loyalty.scanner_script, name="loyalty_scanner_script"),
     path("catalogue/", management.catalog, name="catalog"),
     path("catalogue/<int:pk>/", management.catalog, name="catalog_edit"),
     path("cloture/", management.reconciliation, name="reconciliation"),

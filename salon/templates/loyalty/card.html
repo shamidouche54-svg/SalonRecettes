@@ -1,0 +1,29 @@
+<section class="loyalty-private">
+  <p><a href="{% url 'loyalty_cards' %}">Toutes les cartes</a> · <a href="{% url 'customer' customer.pk %}">Fiche client</a></p>
+  <h1>Fidélité · {{ customer.name }}</h1>
+  {% if card %}
+  <p><strong>{{ card.points }}/6 points</strong>{% if card.points == 6 %} · Coupe offerte disponible au prochain passage{% endif %}</p>
+  <div class="loyalty-points" aria-hidden="true">
+    {% for used in slots %}<span{% if used %} class="used"{% endif %}></span>{% endfor %}
+  </div>
+  <p>{{ card.rewards_used }} coupe{{ card.rewards_used|pluralize }} offerte{{ card.rewards_used|pluralize }} utilisée{{ card.rewards_used|pluralize }}.</p>
+  <button type="button" onclick="window.print()">Imprimer la carte</button>
+  {% else %}
+  <form method="post">{% csrf_token %}<button>Générer la carte</button></form>
+  {% endif %}
+</section>
+{% if card %}
+<section class="loyalty-print">
+  <div><p class="loyalty-brand">Salon Recettes</p><h2>Carte de fidélité</h2>
+  <p>6 passages payés, puis la 7ᵉ coupe offerte.</p><p><strong>{{ card.code }}</strong></p></div>
+  <img src="{{ qr_code }}" alt="QR code de la carte de fidélité" width="172" height="172">
+</section>
+<section class="loyalty-private tablewrap">
+  <h2>Historique de la carte</h2>
+  <table><thead><tr><th>Date</th><th>Opération</th><th>Coiffeur</th></tr></thead>
+  <tbody>{% for event in events %}<tr>
+    <td>{{ event.created|date:"d/m/Y à H:i" }}</td><td>{{ event.get_kind_display }}</td>
+    <td>{{ event.stylist.first_name|default:event.stylist.username }}</td>
+  </tr>{% empty %}<tr><td colspan="3">Aucun passage enregistré.</td></tr>{% endfor %}</tbody></table>
+</section>
+{% endif %}

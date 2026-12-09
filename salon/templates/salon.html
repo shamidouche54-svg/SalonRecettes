@@ -38,13 +38,17 @@ textarea{width:100%;resize:vertical}.customer-form{max-width:40rem}.customer-for
 .catalog-options span{display:inline-flex;align-items:center;gap:.55rem;min-height:46px;padding:.55rem .75rem;border:1px solid #53617f;border-radius:.65rem}
 .catalog-options input:checked+span{border-color:var(--mint);background:#123a38}.catalog-options input:focus-visible+span{outline:3px solid var(--violet)}
 .customer-form input[type=checkbox]{width:1.25rem;min-height:1.25rem;vertical-align:middle}
+.loyalty-points{display:flex;gap:.45rem;margin-bottom:1rem}.loyalty-points span{width:24px;height:24px;border:1px solid var(--mint);border-radius:50%}.loyalty-points .used{background:var(--mint)}
+.loyalty-print{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;width:min(100%,36rem);background:#fff;color:#131827}
+.loyalty-print img{display:block;width:min(172px,100%);height:auto}.loyalty-print p{margin-bottom:.55rem}.loyalty-brand{font-weight:750;color:#1a6756}
+@media print{body{background:#fff;color:#000}header,.loyalty-private{display:none!important}.loyalty-print{border:1px solid #222;break-inside:avoid;width:95mm;padding:4mm;flex-wrap:nowrap}.loyalty-print img{width:31mm}main{padding:0}}
 </style>
 </head>
 <body>
 <header><strong class="brand">Salon Recettes</strong>
 {% if user.is_authenticated %}
 <nav><span>{{ user.first_name|default:user.email }}</span>
-<a href="/">Recettes</a>{% if user.is_staff %}<a href="{% url 'analytics' %}">Analyses</a><a href="{% url 'reconciliation' %}">Clôture</a><a href="{% url 'catalog' %}">Catalogue</a><a href="{% url 'customers' %}">Clients</a><a href="/comptes/">Équipe</a>{% endif %}
+<a href="/">Recettes</a>{% if user.is_staff %}<a href="{% url 'analytics' %}">Analyses</a><a href="{% url 'reconciliation' %}">Clôture</a><a href="{% url 'catalog' %}">Catalogue</a><a href="{% url 'loyalty_cards' %}">Fidélité</a><a href="{% url 'customers' %}">Clients</a><a href="/comptes/">Équipe</a>{% else %}<a href="{% url 'loyalty_scan' %}">Scanner une carte</a>{% endif %}
 <form id="logout" method="post" action="/deconnexion/">{% csrf_token %}<button class="secondary">Changer de compte</button></form></nav>
 {% endif %}</header>
 <main>
@@ -74,6 +78,12 @@ textarea{width:100%;resize:vertical}.customer-form{max-width:40rem}.customer-for
 <section class="auth"><h1>Choisir un mot de passe</h1><form method="post">{% csrf_token %}<label for="password">Nouveau mot de passe</label><input id="password" name="password" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required><button>Enregistrer le mot de passe</button></form></section>
 {% elif page == 'invalid' %}
 <section class="auth"><h1>Lien indisponible</h1><p>Ce lien est expiré, invalide ou a déjà été utilisé.</p><a href="/oubli/">Demander un nouveau lien de réinitialisation</a></section>
+{% elif page == 'loyalty_cards' %}
+{% include 'loyalty/cards.html' %}
+{% elif page == 'loyalty_card' %}
+{% include 'loyalty/card.html' %}
+{% elif page == 'loyalty_scan' %}
+{% include 'loyalty/scan.html' %}
 {% elif page == 'catalog' %}
 {% include 'management/catalog.html' %}
 {% elif page == 'reconciliation' %}

@@ -1,12 +1,17 @@
 package fr.salonrecettes.app;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
+import android.webkit.PermissionRequest;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
@@ -19,7 +24,10 @@ import android.widget.TextView;
 public class MainActivity extends Activity {
     private static final String SALON_URL = "https://salon-recettes.onrender.com/";
     private static final int BACKGROUND = Color.rgb(10, 14, 28);
+    private static final int REQUEST_CAMERA = 23;
+    private static final String[] VIDEO_CAPTURE = {PermissionRequest.RESOURCE_VIDEO_CAPTURE};
     private WebView web;
+    private PermissionRequest pendingCamera;
     private LinearLayout errorPanel;
 
     @Override public void onCreate(Bundle state) {
@@ -35,6 +43,15 @@ public class MainActivity extends Activity {
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setAllowContentAccess(false);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(PermissionRequest request) {
+                runOnUiThread(() -> askForCamera(request));
+            }
+
+            @Override public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (pendingCamera == request) pendingCamera = null;
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return !request.getUrl().toString().startsWith(SALON_URL);
@@ -54,6 +71,38 @@ public class MainActivity extends Activity {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
         openSalon();
+    }
+
+    private void askForCamera(PermissionRequest request) {
+        Uri origin = request.getOrigin();
+        String[] capabilities = request.getResources();
+        if (!"https".equals(origin.getScheme())
+                || !Uri.parse(SALON_URL).getHost().equals(origin.getHost())
+                || (origin.getPort() != -1 && origin.getPort() != 443)
+                || capabilities.length != 1
+                || !PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(capabilities[0])
+                || pendingCamera != null) {
+            request.deny();
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            request.grant(VIDEO_CAPTURE);
+            return;
+        }
+        pendingCamera = request;
+        requestPermissions(new String[]{Manifest.permission.CAMERA}, REQUEST_CAMERA);
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code != REQUEST_CAMERA || pendingCamera == null) return;
+        PermissionRequest request = pendingCamera;
+        pendingCamera = null;
+        if (results.length == 1 && results[0] == PackageManager.PERMISSION_GRANTED) {
+            request.grant(VIDEO_CAPTURE);
+        } else {
+            request.deny();
+        }
     }
 
     private LinearLayout buildErrorPanel() {
@@ -82,6 +131,8 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onDestroy() {
+        if (pendingCamera != null) pendingCamera.deny();
+        pendingCamera = null;
         if (web != null) web.destroy();
         super.onDestroy();
     }

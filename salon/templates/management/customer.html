@@ -8,6 +8,7 @@
   </form>
 </section>
 {% if customer %}
+<p><a class="button" href="{% url 'loyalty_card' customer.pk %}">Carte de fidélité</a></p>
 <section>
   <div class="heading"><h2>Historique des prestations</h2><strong>{{ total }} encaissés</strong></div>
   {% if request.GET.indisponible %}<p class="error" role="alert">Cette prestation n’est plus disponible. Choisis-en une autre.</p>{% endif %}

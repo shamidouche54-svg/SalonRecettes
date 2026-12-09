@@ -216,3 +216,51 @@ class SalonTests(TestCase):
         item.active = False
         item.save()
         self.assertNotContains(self.client.get("/"), 'data-price="30.00"')
+
+    def test_loyalty_card_six_paid_visits_one_reward_and_private_history(self):
+        from .models import Customer, LoyaltyCard, LoyaltyEvent
+
+        manager = self.manager()
+        customer = Customer.objects.create(name="Client confidentiel")
+        path = f"/fidelite/cartes/{customer.pk}/"
+        self.assertEqual(manager.post(path).status_code, 302)
+        card = LoyaltyCard.objects.get(customer=customer)
+        card_page = manager.get(path)
+        self.assertContains(card_page, "data:image/svg+xml;base64,")
+        self.assertContains(card_page, card.code)
+        self.assertIn("no-store", card_page.headers["Cache-Control"])
+
+        self.sign_in(self.client, self.stylist)
+        self.assertEqual(self.client.get(path).status_code, 403)
+        self.assertEqual(self.client.get("/fidelite/cartes/").status_code, 403)
+        scan = self.client.post("/fidelite/", {"code": card.code})
+        self.assertContains(scan, "Carte reconnue")
+        self.assertNotContains(scan, customer.name)
+        self.assertNotContains(scan, "/6 points")
+
+        foreign = Service.objects.create(stylist=self.other, cents=1500, request_id=uuid.uuid4())
+        paid = {"code": card.code, "cycle": "0", "action": "paid"}
+        self.assertContains(self.client.post("/fidelite/valider/", {**paid, "service": foreign.pk}),
+                            "ne peut plus être associée")
+
+        reward = {"code": card.code, "cycle": "0", "action": "reward"}
+        self.assertContains(self.client.post("/fidelite/valider/", reward), "n’est plus disponible")
+        for index in range(6):
+            service = Service.objects.create(stylist=self.stylist, cents=1500, request_id=uuid.uuid4())
+            payload = {**paid, "service": service.pk}
+            self.assertContains(self.client.post("/fidelite/valider/", payload), "Passage enregistré.")
+            if index == 0:
+                self.assertContains(self.client.post("/fidelite/valider/", payload),
+                                    "ne peut plus être associée")
+        card.refresh_from_db()
+        self.assertEqual(card.points, 6)
+        self.assertContains(manager.get(path), "6/6 points")
+        reward_screen = self.client.post("/fidelite/", {"code": card.code})
+        self.assertContains(reward_screen, "Valider la coupe offerte")
+        self.assertNotContains(reward_screen, customer.name)
+        self.assertContains(self.client.post("/fidelite/valider/", reward), "Coupe offerte validée.")
+        self.assertContains(self.client.post("/fidelite/valider/", reward), "déjà été traitée")
+        card.refresh_from_db()
+        self.assertEqual((card.points, card.rewards_used, card.events.count()), (0, 1, 7))
+        self.assertEqual(LoyaltyEvent.objects.filter(kind="reward", service__isnull=True).count(), 1)
+        self.assertEqual(Service.objects.count(), 7)

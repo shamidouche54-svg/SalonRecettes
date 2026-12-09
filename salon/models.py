@@ -91,3 +91,35 @@ class DailyReconciliation(models.Model):
     notes = models.CharField(max_length=500, blank=True)
     reviewer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     updated_at = models.DateTimeField(auto_now=True)
+
+
+def loyalty_card_code():
+    import secrets
+
+    return secrets.token_hex(8).upper()
+
+
+class LoyaltyCard(models.Model):
+    customer = models.OneToOneField(Customer, on_delete=models.PROTECT, related_name="loyalty_card")
+    code = models.CharField(max_length=16, default=loyalty_card_code, unique=True, editable=False)
+    points = models.PositiveSmallIntegerField(default=0)
+    rewards_used = models.PositiveIntegerField(default=0)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(points__lte=6), name="loyalty_card_at_most_six_points"),
+        ]
+
+
+class LoyaltyEvent(models.Model):
+    class Kind(models.TextChoices):
+        PAID = "paid", "Passage payé"
+        REWARD = "reward", "Coupe offerte"
+
+    card = models.ForeignKey(LoyaltyCard, on_delete=models.PROTECT, related_name="events")
+    stylist = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    service = models.OneToOneField(Service, on_delete=models.PROTECT, null=True, blank=True,
+                                   related_name="loyalty_event")
+    kind = models.CharField(max_length=6, choices=Kind.choices)
+    created = models.DateTimeField(auto_now_add=True)

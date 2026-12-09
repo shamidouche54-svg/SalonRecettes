@@ -1,0 +1,11 @@
+<section>
+  <div class="heading"><h1>Cartes de fidélité</h1><a href="{% url 'customers' %}">Ouvrir les fiches clients</a></div>
+  <p>Créez une carte depuis une fiche client. Six passages payés donnent droit à une coupe offerte au passage suivant.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Client</th><th>Points</th><th>Coupes offertes utilisées</th><th>Carte</th></tr></thead>
+    <tbody>{% for card in cards %}<tr>
+      <td>{{ card.customer.name }}</td><td>{{ card.points }}/6{% if card.points == 6 %} · Coupe offerte disponible{% endif %}</td>
+      <td>{{ card.rewards_used }}</td><td><a href="{% url 'loyalty_card' card.customer_id %}">Afficher la carte</a></td>
+    </tr>{% empty %}<tr><td colspan="4">Aucune carte créée.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
