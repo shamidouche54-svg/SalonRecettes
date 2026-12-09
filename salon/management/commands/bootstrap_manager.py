@@ -2,7 +2,7 @@ import os
 
 from django.contrib.auth import get_user_model, password_validation
 from django.core.exceptions import ValidationError
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import BaseCommand
 from django.core.validators import validate_email
 
 
@@ -21,7 +21,13 @@ class Command(BaseCommand):
 
         try:
             validate_email(email)
+            if len(email) > 150:
+                raise ValidationError("Adresse trop longue.")
             password_validation.validate_password(password)
-        except ValidationError as error:
-            raise CommandError("Identifiants d’initialisation du gérant invalides.") from error
+        except ValidationError:
+            self.stderr.write(self.style.WARNING(
+                "Compte gérant non créé : vérifiez l’adresse e-mail et le mot de passe "
+                "dans les variables d’environnement Render."
+            ))
+            return
         users.create_superuser(username=email, email=email, password=password)
