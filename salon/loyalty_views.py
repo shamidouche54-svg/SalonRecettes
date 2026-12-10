@@ -1,10 +1,12 @@
 import base64
 import logging
+import json
 import os
 import secrets
 from datetime import timedelta
 import re
 from io import BytesIO
+from urllib.request import Request, urlopen
 
 import qrcode
 from django.conf import settings
@@ -154,21 +156,56 @@ def send_reward_reminder(card_id, cycle):
         customer = card.customer
         reached = card.events.filter(kind=LoyaltyEvent.Kind.PAID).order_by("-created").values_list("created", flat=True).first()
         if (card.rewards_used != cycle or card.points != POINTS_PER_REWARD
-                or not customer.loyalty_email_opt_in or not customer.email
+                or not customer.loyalty_email_opt_in or not reminder_address(customer)
                 or not reached or timezone.now() < reached + timedelta(days=21)):
             return False
         reminder, _ = LoyaltyReminder.objects.get_or_create(card=card, cycle=cycle)
         if reminder.status == LoyaltyReminder.Status.SENT:
             return False
 
-        sent = send_loyalty_email(
-            customer.email, "Votre prochaine coupe est offerte",
-            f"Bonjour {customer.name},\n\nVotre prochaine coupe est toujours offerte. "
+        sent = send_customer_reminder(
+            customer, "Votre prochaine coupe est offerte",
+            "Salon Recettes : votre prochaine coupe est offerte. Presentez votre carte de fidelite au salon.",
+            f"Bonjour {customer.first_name or customer.name},\n\nVotre prochaine coupe est toujours offerte. "
             "Présentez votre carte QR au salon lors de votre visite.\n\nÀ bientôt,\nL’équipe du salon",
         )
         reminder.status = LoyaltyReminder.Status.SENT if sent else LoyaltyReminder.Status.FAILED
         reminder.save(update_fields=["status", "updated_at"])
         return sent
+
+
+def mobile_number(value):
+    compact = re.sub(r"[ .()\-]", "", value)
+    if re.fullmatch(r"0[67][0-9]{8}", compact):
+        compact = "+33" + compact[1:]
+    return compact if re.fullmatch(r"\+[1-9][0-9]{7,14}", compact) else ""
+
+
+def reminder_address(customer):
+    if customer.reminder_channel == "sms":
+        return mobile_number(customer.phone)
+    return customer.email
+
+
+def send_customer_reminder(customer, subject, sms_text, email_text):
+    if customer.reminder_channel == "email":
+        return send_loyalty_email(customer.email, subject, email_text)
+    sender = os.environ.get("SALON_BREVO_SMS_SENDER", "")
+    token = os.environ.get("SALON_BREVO_API_KEY", "")
+    recipient = mobile_number(customer.phone)
+    if not sender or not token or not recipient:
+        return False
+    request = Request(
+        "https://api.brevo.com/v3/transactionalSMS/send",
+        data=json.dumps({"sender": sender, "recipient": recipient, "content": sms_text, "type": "transactional"}).encode(),
+        headers={"api-key": token, "Content-Type": "application/json"}, method="POST",
+    )
+    try:
+        with urlopen(request, timeout=10):
+            return True
+    except OSError as error:
+        logger.warning("Échec du rappel SMS, type=%s", type(error).__name__)
+        return False
 
 
 def send_loyalty_email(email, subject, body):
@@ -185,15 +222,16 @@ def send_inactivity_reminder(card_id):
     with transaction.atomic():
         card = LoyaltyCard.objects.select_for_update(of=("self",)).select_related("customer").get(pk=card_id)
         customer = card.customer
-        if not customer.loyalty_inactivity_opt_in or not customer.email or card.points == POINTS_PER_REWARD:
+        if not customer.loyalty_inactivity_opt_in or not reminder_address(customer) or card.points == POINTS_PER_REWARD:
             return False
         last_visit = card.events.order_by("-created").values_list("created", flat=True).first()
         activity = max(value for value in (last_visit, card.last_scan_at, card.created) if value)
         if timezone.now() < activity + timedelta(days=28) or card.inactivity_reminded_for == activity:
             return False
-        sent = send_loyalty_email(
-            customer.email, "Un rappel de votre carte de fidélité",
-            f"Bonjour {customer.name},\n\nPensez à présenter votre carte de fidélité "
+        sent = send_customer_reminder(
+            customer, "Un rappel de votre carte de fidélité",
+            "Salon Recettes : pensez a presenter votre carte de fidelite lors de votre prochaine visite.",
+            f"Bonjour {customer.first_name or customer.name},\n\nPensez à présenter votre carte de fidélité "
             "lors de votre prochaine visite au salon.\n\nÀ bientôt,\nL’équipe du salon",
         )
         if sent:
@@ -206,7 +244,7 @@ def send_due_reminders():
     cards = LoyaltyCard.objects.filter(
         Q(customer__loyalty_email_opt_in=True, points=POINTS_PER_REWARD)
         | Q(customer__loyalty_inactivity_opt_in=True, points__lt=POINTS_PER_REWARD)
-    ).exclude(customer__email="")
+    )
     sent = 0
     for card_id, points, cycle in cards.values_list("pk", "points", "rewards_used").iterator():
         if points == POINTS_PER_REWARD:

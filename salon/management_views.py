@@ -15,11 +15,15 @@ from .views import euros, protected, screen
 
 
 class CustomerForm(forms.ModelForm):
+    reminder_channel = forms.ChoiceField(label="Canal des rappels", choices=[("email", "E-mail"), ("sms", "SMS")], required=False)
+
+    def clean_reminder_channel(self):
+        return self.cleaned_data["reminder_channel"] or self.instance.reminder_channel
     class Meta:
         model = Customer
-        fields = ["name", "email", "phone", "notes", "loyalty_email_opt_in", "loyalty_inactivity_opt_in"]
+        fields = ["name", "first_name", "email", "phone", "notes", "reminder_channel", "loyalty_email_opt_in", "loyalty_inactivity_opt_in"]
         labels = {
-            "name": "Nom", "email": "Adresse e-mail", "phone": "Téléphone", "notes": "Notes",
+            "name": "Nom", "first_name": "Prénom", "reminder_channel": "Canal des rappels", "email": "Adresse e-mail", "phone": "Téléphone", "notes": "Notes",
             "loyalty_email_opt_in": "Le client souhaite recevoir le rappel de sa coupe offerte",
             "loyalty_inactivity_opt_in": "Le client souhaite recevoir un rappel après quatre semaines sans activité",
         }
@@ -30,8 +34,13 @@ class CustomerForm(forms.ModelForm):
 
     def clean(self):
         data = super().clean()
-        if (data.get("loyalty_email_opt_in") or data.get("loyalty_inactivity_opt_in")) and not data.get("email"):
-            self.add_error("email", "Renseignez une adresse pour activer le rappel fidélité.")
+        if data.get("loyalty_email_opt_in") or data.get("loyalty_inactivity_opt_in"):
+            if data.get("reminder_channel") == "sms":
+                from .loyalty_views import mobile_number
+                if not mobile_number(data.get("phone", "")):
+                    self.add_error("phone", "Indiquez un mobile français ou un numéro au format international (+...).")
+            elif not data.get("email"):
+                self.add_error("email", "Renseignez une adresse pour activer le rappel fidélité.")
         return data
 
 

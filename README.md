@@ -83,3 +83,7 @@ d’inactivité est dû à J+28 après la dernière activité de la carte.
 Pour l’exécution quotidienne, configurez le même secret aléatoire
 `SALON_REMINDER_TOKEN` dans les variables du service Render et les secrets
 GitHub Actions. Le workflow Rappels de fidélité appelle le serveur via HTTPS.
+
+Pour utiliser les SMS, définissez `SALON_BREVO_SMS_SENDER` dans Render,
+conservez la clé Brevo et vérifiez que le compte dispose de crédits SMS.
+Sélectionnez SMS dans la fiche du client et activez les rappels souhaités.

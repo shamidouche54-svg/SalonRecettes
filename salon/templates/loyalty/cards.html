@@ -1,7 +1,7 @@
 <section>
   <div class="heading"><h1>Cartes de fidélité</h1><a href="{% url 'customers' %}">Ouvrir les fiches clients</a></div>
   <p>Créez une carte depuis une fiche client. Six passages payés donnent droit à une coupe offerte au passage suivant.</p>
-  {% if request.GET.envoyes %}<p class="notice" role="status">Rappels transmis au service e-mail : {{ request.GET.envoyes }}.</p>{% endif %}
+  {% if request.GET.envoyes %}<p class="notice" role="status">Rappels transmis : {{ request.GET.envoyes }}.</p>{% endif %}
   <form method="post" class="crm-actions">{% csrf_token %}<button class="secondary">Envoyer les rappels arrivés à échéance</button></form>
   <div class="tablewrap"><table>
     <thead><tr><th>Client</th><th>Points</th><th>Coupes offertes utilisées</th><th>Carte</th></tr></thead>

@@ -1,6 +1,11 @@
 <section class="loyalty-private">
   <p><a href="{% url 'loyalty_cards' %}">Toutes les cartes</a> · <a href="{% url 'customer' customer.pk %}">Fiche client</a></p>
   <h1>Fidélité · {{ customer.name }}</h1>
+  <p>Prénom <strong>{{ customer.first_name|default:"Non renseigné" }}</strong><br>
+  Téléphone <strong>{{ customer.phone|default:"Non renseigné" }}</strong><br>
+  E-mail <strong>{{ customer.email|default:"Non renseigné" }}</strong><br>
+  Canal des rappels <strong>{{ customer.get_reminder_channel_display }}</strong></p>
+  <p><a href="{% url 'customer' customer.pk %}">Modifier les coordonnées et le canal</a></p>
   {% if card %}
   <p><strong>{{ card.points }}/6 points</strong>{% if card.points == 6 %} · Coupe offerte disponible au prochain passage{% endif %}</p>
   <div class="loyalty-points" aria-hidden="true">
@@ -9,9 +14,9 @@
   <p>{{ card.rewards_used }} coupe{{ card.rewards_used|pluralize }} offerte{{ card.rewards_used|pluralize }} utilisée{{ card.rewards_used|pluralize }}.</p>
   <div class="crm-actions">
     <button type="button" onclick="window.print()">Imprimer la carte</button>
-    {% if card.points == 6 and customer.loyalty_email_opt_in and customer.email %}
+    {% if card.points == 6 and customer.loyalty_email_opt_in %}
       {% if reminder.status == 'sent' %}
-        <span class="crm-status">Rappel transmis au service e-mail</span>
+        <span class="crm-status">Rappel transmis au service {{ customer.get_reminder_channel_display }}</span>
       {% else %}
         <form method="post">
           {% csrf_token %}
@@ -23,7 +28,7 @@
   {% if card.points == 6 and not customer.loyalty_email_opt_in %}
     <p class="muted" style="margin-top:1rem">Rappel désactivé pour ce client. Le réglage se trouve dans sa fiche.</p>
   {% elif reminder.status == 'failed' %}
-    <p class="error" role="status" style="margin-top:1rem">L’e-mail n’a pas pu être envoyé. La coupe offerte reste disponible.</p>
+    <p class="error" role="status" style="margin-top:1rem">Le rappel n’a pas pu être envoyé. La coupe offerte reste disponible.</p>
   {% endif %}
   {% else %}
   <form method="post">{% csrf_token %}<button>Générer la carte</button></form>

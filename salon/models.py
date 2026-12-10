@@ -9,6 +9,8 @@ class Profile(models.Model):
     last_step = models.BigIntegerField(default=-1)
 
 class Customer(models.Model):
+    first_name = models.CharField(max_length=80, blank=True)
+    reminder_channel = models.CharField(max_length=5, choices=[("email", "E-mail"), ("sms", "SMS")], default="email")
     name = models.CharField(max_length=150, db_index=True)
     email = models.EmailField(blank=True)
     phone = models.CharField(max_length=40, blank=True)

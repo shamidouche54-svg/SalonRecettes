@@ -261,7 +261,7 @@ class SalonTests(TestCase):
         self.assertEqual(len(mail.outbox), 0)
         card.events.update(created=timezone.now() - timedelta(days=21))
         manager.post(path, {"action": "reminder"})
-        self.assertContains(manager.get(path), "Rappel transmis au service e-mail")
+        self.assertContains(manager.get(path), "Rappel transmis au service E-mail")
         self.assertEqual(mail.outbox[-1].to, ["test-client@example.com"])
         self.assertEqual(mail.outbox[-1].subject, "Votre prochaine coupe est offerte")
         manager.post(path, {"action": "reminder"})
@@ -337,3 +337,22 @@ class SalonTests(TestCase):
             self.assertEqual(self.client.post(url, headers=headers).json(), {"sent": 1})
             self.assertEqual(self.client.post(url, headers=headers).json(), {"sent": 0})
         self.assertEqual(mail.outbox[-1].subject, "Un rappel de votre carte de fidélité")
+
+    def test_loyalty_sms_uses_mobile_number_without_email(self):
+        import json
+        from unittest.mock import patch
+        from salon.loyalty_views import send_inactivity_reminder
+        from salon.models import Customer, LoyaltyCard
+
+        customer = Customer.objects.create(name="Client", first_name="Lina", phone="06 00 00 00 00",
+                                           reminder_channel="sms", loyalty_inactivity_opt_in=True)
+        card = LoyaltyCard.objects.create(customer=customer)
+        LoyaltyCard.objects.filter(pk=card.pk).update(created=timezone.now() - timedelta(days=28))
+        with patch.dict("os.environ", {"SALON_BREVO_SMS_SENDER": "Salon", "SALON_BREVO_API_KEY": "test-key"}), patch("salon.loyalty_views.urlopen") as send:
+            self.assertTrue(send_inactivity_reminder(card.pk))
+            self.assertFalse(send_inactivity_reminder(card.pk))
+        self.assertEqual(send.call_count, 1)
+        request = send.call_args.args[0]
+        self.assertEqual(request.full_url, "https://api.brevo.com/v3/transactionalSMS/send")
+        self.assertEqual(json.loads(request.data)["recipient"], "+33600000000")
+        self.assertContains(self.manager().get(f"/fidelite/cartes/{customer.pk}/"), "Lina")
