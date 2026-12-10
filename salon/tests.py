@@ -292,3 +292,24 @@ class SalonTests(TestCase):
         reminder.refresh_from_db()
         self.assertEqual(reminder.status, LoyaltyReminder.Status.SENT)
         self.assertEqual(len(mail.outbox), 1)
+
+    def test_receipt_shortcut_scans_and_credits_the_selected_visit(self):
+        from .models import Customer, LoyaltyCard
+
+        self.sign_in(self.client, self.stylist)
+        card = LoyaltyCard.objects.create(customer=Customer.objects.create(name="Client fidélité"))
+        request_id = str(uuid.uuid4())
+        receipt = self.client.post("/prestations/", {
+            "request_id": request_id, "amount": "25", "payment_method": "card", "next": "loyalty",
+        })
+        service = Service.objects.get(request_id=request_id)
+        scan_url = f"/fidelite/?prestation={service.pk}"
+        self.assertRedirects(receipt, scan_url, fetch_redirect_response=False)
+        self.assertContains(self.client.post(scan_url, {"code": card.code}), "Ajouter 1 point")
+        self.assertContains(self.client.post("/fidelite/valider/", {
+            "action": "paid", "cycle": "0", "code": card.code, "service": service.pk,
+        }), "1/6 points")
+        self.assertNotContains(self.client.post(scan_url, {"code": card.code}), "Ajouter 1 point")
+        other = Service.objects.create(stylist=self.other, cents=1800, request_id=uuid.uuid4())
+        self.assertNotContains(self.client.post(f"/fidelite/?prestation={other.pk}", {"code": card.code}),
+                               "Ajouter 1 point")

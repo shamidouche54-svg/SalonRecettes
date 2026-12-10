@@ -15,6 +15,12 @@
     {% if reward_available %}
       <p>Une coupe offerte est disponible pour ce passage.</p>
       <button name="action" value="reward">Valider la coupe offerte</button>
+    {% elif selected %}
+      <p>Prestation à créditer <strong>{{ selected.0.catalog_name|default:"Saisie libre" }} · {{ selected.1 }}</strong></p>
+      <input type="hidden" name="service" value="{{ selected.0.pk }}">
+      <button name="action" value="paid">Ajouter 1 point</button>
+    {% elif selection %}
+      <p>Cette prestation est indisponible pour cette carte. <a href="{% url 'loyalty_scan' %}">Revenir au scanner</a></p>
     {% elif services %}
       <label for="loyalty-service">Prestation payée à valider</label>
       <select id="loyalty-service" name="service" required>
@@ -30,6 +36,7 @@
   </form>
   <a href="{% url 'loyalty_scan' %}">Scanner une autre carte</a>
   {% else %}
+  {% if selection %}<p>Scannez la carte du client pour créditer la prestation enregistrée.</p>{% endif %}
   <button id="loyalty-camera-start" class="scan-primary" type="button">Scanner le QR code</button>
   <button id="loyalty-camera-stop" type="button" class="secondary" hidden>Fermer la caméra</button>
   <p id="loyalty-camera-status" role="status" style="margin-top:1rem"></p>

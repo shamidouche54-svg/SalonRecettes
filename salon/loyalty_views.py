@@ -66,18 +66,30 @@ def eligible_services(user, card):
 def scan(request):
     if request.user.is_staff:
         return HttpResponseForbidden()
+    selection = request.GET.get("prestation", "")
+    if selection and not re.fullmatch(r"[0-9]{1,15}", selection):
+        return screen(request, "loyalty_scan", error="Prestation invalide.")
     if request.method != "POST":
-        return screen(request, "loyalty_scan")
+        return screen(request, "loyalty_scan", selection=selection)
     code = normalized_code(request.POST.get("code", "")[:32])
     card = LoyaltyCard.objects.filter(code=code).first() if re.fullmatch(r"[A-F0-9]{16}", code) else None
     if not card:
-        return screen(request, "loyalty_scan", error="Carte inconnue. Vérifiez le QR code ou le code imprimé.")
+        return screen(request, "loyalty_scan", selection=selection,
+                      error="Carte inconnue. Vérifiez le QR code ou le code imprimé.")
+
+    ready = card.points == POINTS_PER_REWARD
     services = ()
-    if card.points < POINTS_PER_REWARD:
-        services = [(item, euros(item.cents)) for item in eligible_services(request.user, card)
-                    .order_by("-created", "-pk")[:50]]
-    return screen(request, "loyalty_scan", scanned_code=code, services=services,
-                  reward_available=card.points == POINTS_PER_REWARD, cycle=card.rewards_used,
+    selected = None
+    if not ready:
+        eligible = eligible_services(request.user, card)
+        if selection:
+            item = eligible.filter(pk=int(selection)).first()
+            if item:
+                selected = (item, euros(item.cents))
+        else:
+            services = [(item, euros(item.cents)) for item in eligible.order_by("-created", "-pk")[:50]]
+    return screen(request, "loyalty_scan", scanned_code=code, services=services, selected=selected,
+                  selection=selection, reward_available=ready, cycle=card.rewards_used,
                   points=card.points, slots=[index < card.points for index in range(POINTS_PER_REWARD)])
 
 
@@ -101,7 +113,7 @@ def record_loyalty(request):
             card.points = 0
             card.rewards_used += 1
             card.save(update_fields=["points", "rewards_used"])
-            notice = "Coupe offerte validée."
+            notice = "Coupe offerte validée. Nouveau solde : 0/6 points."
         elif action == "paid" and card.points < POINTS_PER_REWARD:
             identifier = request.POST.get("service", "")
             if not re.fullmatch(r"[0-9]{1,15}", identifier):

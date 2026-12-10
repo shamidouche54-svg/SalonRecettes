@@ -241,6 +241,12 @@ def ledger(request, error="", entry_data=None):
 def dashboard(request):
     return ledger(request)
 
+def after_record(request, service):
+    if request.POST.get("next") == "loyalty":
+        return redirect(f"/fidelite/?prestation={service.pk}")
+    return redirect("/?saved=1")
+
+
 @require_POST
 @protected()
 def record(request):
@@ -250,8 +256,9 @@ def record(request):
         request_id = uuid.UUID(request.POST.get("request_id", ""))
     except ValueError:
         return ledger(request, "Rechargez la page avant d’enregistrer la prestation.", request.POST)
-    if Service.objects.filter(request_id=request_id, stylist=request.user).exists():
-        return redirect("/?saved=1")
+    existing = Service.objects.filter(request_id=request_id, stylist=request.user).first()
+    if existing:
+        return after_record(request, existing)
 
     try:
         method = request.POST.get("payment_method", PaymentMethod.UNKNOWN)
@@ -276,12 +283,14 @@ def record(request):
     except ValueError as error:
         return ledger(request, str(error), request.POST)
 
-    Service.objects.get_or_create(request_id=request_id, defaults={
+    service, _ = Service.objects.get_or_create(request_id=request_id, defaults={
         "stylist": request.user, "cents": cents, "payment_method": method,
         "catalog_item": item, "catalog_name": item.name if item else "",
         "catalog_price_cents": item.cents if item else None, "price_note": note if item else "",
     })
-    return redirect("/?saved=1")
+    if service.stylist_id != request.user.pk:
+        return HttpResponseForbidden()
+    return after_record(request, service)
 
 @require_POST
 @protected(admin=True)

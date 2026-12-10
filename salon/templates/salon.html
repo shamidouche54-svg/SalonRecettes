@@ -155,7 +155,7 @@ textarea{width:100%;resize:vertical}.customer-form{max-width:40rem}.customer-for
 <label for="payment-method">Mode de paiement</label><select id="payment-method" name="payment_method" required style="display:block;margin-bottom:.8rem">
 <option value="" disabled{% if not entry_data.payment_method %} selected{% endif %}>Choisir un mode</option>
 {% for value, label in payment_methods %}{% if value != "unknown" %}<option value="{{ value }}"{% if entry_data.payment_method == value %} selected{% endif %}>{{ label }}</option>{% endif %}{% endfor %}
-</select><button>Enregistrer la prestation</button></form></section>
+</select><div class="crm-actions"><button>Enregistrer la prestation</button><button name="next" value="loyalty" class="secondary">Enregistrer et scanner la carte</button></div></form></section>
 {% endif %}
 <div id="receipts"><div class="metrics"><div class="metric">Total encaissé<strong>{{ total }}</strong>{{ count }} prestation{{ count|pluralize }}</div>
 {% for name, subtotal, num in totals %}<div class="metric">{{ name }}<strong>{{ subtotal }}</strong>{{ num }} prestation{{ num|pluralize }}</div>{% endfor %}</div>
