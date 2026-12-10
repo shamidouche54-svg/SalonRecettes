@@ -250,13 +250,17 @@ class SalonTests(TestCase):
             payload = {**paid, "service": service.pk}
             with self.captureOnCommitCallbacks(execute=True):
                 self.assertContains(self.client.post("/fidelite/valider/", payload), "Passage enregistré.")
-            self.assertEqual(len(mail.outbox), 1 if index == 5 else 0)
+            self.assertEqual(len(mail.outbox), 0)
             if index == 0:
                 self.assertContains(self.client.post("/fidelite/valider/", payload),
                                     "ne peut plus être associée")
         card.refresh_from_db()
         self.assertEqual(card.points, 6)
         self.assertContains(manager.get(path), "6/6 points")
+        manager.post(path, {"action": "reminder"})
+        self.assertEqual(len(mail.outbox), 0)
+        card.events.update(created=timezone.now() - timedelta(days=21))
+        manager.post(path, {"action": "reminder"})
         self.assertContains(manager.get(path), "Rappel transmis au service e-mail")
         self.assertEqual(mail.outbox[-1].to, ["test-client@example.com"])
         self.assertEqual(mail.outbox[-1].subject, "Votre prochaine coupe est offerte")
@@ -275,10 +279,12 @@ class SalonTests(TestCase):
     def test_loyalty_reminder_respects_customer_choice_and_can_retry(self):
         from unittest.mock import patch
         from salon.loyalty_views import send_reward_reminder
-        from salon.models import Customer, LoyaltyCard, LoyaltyReminder
+        from salon.models import Customer, LoyaltyCard, LoyaltyEvent, LoyaltyReminder
 
         customer = Customer.objects.create(name="Client", email="test-client@example.com")
         card = LoyaltyCard.objects.create(customer=customer, points=6)
+        reached = LoyaltyEvent.objects.create(card=card, stylist=self.stylist, kind=LoyaltyEvent.Kind.PAID)
+        LoyaltyEvent.objects.filter(pk=reached.pk).update(created=timezone.now() - timedelta(days=21))
         send_reward_reminder(card.pk, 0)
         self.assertFalse(LoyaltyReminder.objects.exists())
         self.assertEqual(len(mail.outbox), 0)
@@ -313,3 +319,21 @@ class SalonTests(TestCase):
         other = Service.objects.create(stylist=self.other, cents=1800, request_id=uuid.uuid4())
         self.assertNotContains(self.client.post(f"/fidelite/?prestation={other.pk}", {"code": card.code}),
                                "Ajouter 1 point")
+
+    def test_inactivity_reminder_waits_since_last_scan_and_sends_only_once(self):
+        from unittest.mock import patch
+        from salon.models import Customer, LoyaltyCard
+
+        customer = Customer.objects.create(name="Client", email="test-client@example.com", loyalty_inactivity_opt_in=True)
+        card = LoyaltyCard.objects.create(customer=customer)
+        now = timezone.now()
+        LoyaltyCard.objects.filter(pk=card.pk).update(created=now-timedelta(days=29), last_scan_at=now-timedelta(days=27))
+        url = "/fidelite/rappels/planifies/"
+        with patch.dict("os.environ", {"SALON_REMINDER_TOKEN": "test-token"}):
+            self.assertEqual(self.client.post(url).status_code, 403)
+            headers = {"Authorization": "Bearer test-token"}
+            self.assertEqual(self.client.post(url, headers=headers).json(), {"sent": 0})
+            LoyaltyCard.objects.filter(pk=card.pk).update(last_scan_at=now-timedelta(days=28))
+            self.assertEqual(self.client.post(url, headers=headers).json(), {"sent": 1})
+            self.assertEqual(self.client.post(url, headers=headers).json(), {"sent": 0})
+        self.assertEqual(mail.outbox[-1].subject, "Un rappel de votre carte de fidélité")

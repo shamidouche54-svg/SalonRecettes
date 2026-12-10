@@ -4,6 +4,7 @@ from . import management_views as management
 from . import views as v
 
 urlpatterns = [
+    path("fidelite/rappels/planifies/", loyalty.scheduled_reminders, name="loyalty_scheduled_reminders"),
     path("fidelite/", loyalty.scan, name="loyalty_scan"),
     path("fidelite/valider/", loyalty.record_loyalty, name="loyalty_record"),
     path("fidelite/cartes/", loyalty.manager_cards, name="loyalty_cards"),

@@ -14,6 +14,7 @@ class Customer(models.Model):
     phone = models.CharField(max_length=40, blank=True)
     notes = models.TextField(blank=True, max_length=2000)
     loyalty_email_opt_in = models.BooleanField(default=False)
+    loyalty_inactivity_opt_in = models.BooleanField(default=False)
 
     def __str__(self):
         return self.name
@@ -105,6 +106,8 @@ class LoyaltyCard(models.Model):
     code = models.CharField(max_length=16, default=loyalty_card_code, unique=True, editable=False)
     points = models.PositiveSmallIntegerField(default=0)
     rewards_used = models.PositiveIntegerField(default=0)
+    last_scan_at = models.DateTimeField(null=True, blank=True)
+    inactivity_reminded_for = models.DateTimeField(null=True, blank=True)
     created = models.DateTimeField(auto_now_add=True)
 
     class Meta:

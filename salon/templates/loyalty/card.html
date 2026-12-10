@@ -15,7 +15,7 @@
       {% else %}
         <form method="post">
           {% csrf_token %}
-          <button type="submit" class="secondary" name="action" value="reminder">{% if reminder.status == 'failed' %}Réessayer l’envoi{% else %}Envoyer le rappel{% endif %}</button>
+          <button type="submit" class="secondary" name="action" value="reminder">{% if reminder.status == 'failed' %}Réessayer l’envoi{% else %}Envoyer le rappel arrivé à échéance{% endif %}</button>
         </form>
       {% endif %}
     {% endif %}

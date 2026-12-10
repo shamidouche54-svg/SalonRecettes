@@ -1,0 +1,21 @@
+name: Rappels de fidélité
+on:
+  schedule:
+    - cron: '17 8 * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  reminders:
+    runs-on: ubuntu-latest
+    env:
+      REMINDER_TOKEN: ${{ secrets.SALON_REMINDER_TOKEN }}
+    steps:
+      - name: Traiter les rappels arrivés à échéance
+        run: |
+          if [ -z "$REMINDER_TOKEN" ]; then
+            echo "Rappels automatiques en attente du secret SALON_REMINDER_TOKEN."
+            exit 0
+          fi
+          curl --silent --show-error --fail --max-time 180 \
+            -H "Authorization: Bearer $REMINDER_TOKEN" \
+            -X POST https://salon-recettes.onrender.com/fidelite/rappels/planifies/

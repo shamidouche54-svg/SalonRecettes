@@ -72,3 +72,14 @@ transactionnel. Dans les variables d’environnement Render, ajoutez le secret
 `SALON_BREVO_API_KEY` et définissez `SALON_FROM` sur l’adresse vérifiée.
 Redéployez pour activer les invitations et les réinitialisations par HTTPS.
 Brevo peut réécrire temporairement l’adresse d’envoi pour un domaine public.
+
+### Rappels de fidélité
+
+Le gérant peut déclencher les rappels échus sous Fidélité. Chaque type de
+rappel s’active séparément sur la fiche client. La coupe offerte déclenche un
+rappel à partir de J+21 tant qu’elle reste disponible. Sinon le rappel
+d’inactivité est dû à J+28 après la dernière activité de la carte.
+
+Pour l’exécution quotidienne, configurez le même secret aléatoire
+`SALON_REMINDER_TOKEN` dans les variables du service Render et les secrets
+GitHub Actions. Le workflow Rappels de fidélité appelle le serveur via HTTPS.

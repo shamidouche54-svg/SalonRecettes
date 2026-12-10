@@ -17,10 +17,11 @@ from .views import euros, protected, screen
 class CustomerForm(forms.ModelForm):
     class Meta:
         model = Customer
-        fields = ["name", "email", "phone", "notes", "loyalty_email_opt_in"]
+        fields = ["name", "email", "phone", "notes", "loyalty_email_opt_in", "loyalty_inactivity_opt_in"]
         labels = {
             "name": "Nom", "email": "Adresse e-mail", "phone": "Téléphone", "notes": "Notes",
             "loyalty_email_opt_in": "Le client souhaite recevoir le rappel de sa coupe offerte",
+            "loyalty_inactivity_opt_in": "Le client souhaite recevoir un rappel après quatre semaines sans activité",
         }
         widgets = {
             "phone": forms.TextInput(attrs={"type": "tel"}),
@@ -29,7 +30,7 @@ class CustomerForm(forms.ModelForm):
 
     def clean(self):
         data = super().clean()
-        if data.get("loyalty_email_opt_in") and not data.get("email"):
+        if (data.get("loyalty_email_opt_in") or data.get("loyalty_inactivity_opt_in")) and not data.get("email"):
             self.add_error("email", "Renseignez une adresse pour activer le rappel fidélité.")
         return data
 

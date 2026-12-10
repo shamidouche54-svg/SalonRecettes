@@ -1,5 +1,8 @@
 import base64
 import logging
+import os
+import secrets
+from datetime import timedelta
 import re
 from io import BytesIO
 
@@ -8,11 +11,12 @@ from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Q
-from django.http import FileResponse, HttpResponseForbidden
+from django.http import FileResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.utils import timezone
 from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_POST
+from django.views.decorators.csrf import csrf_exempt
 from qrcode.image.svg import SvgPathFillImage
 
 from .models import Customer, LoyaltyCard, LoyaltyEvent, LoyaltyReminder, Service
@@ -31,6 +35,9 @@ def card_qr(code):
 
 @protected(admin=True)
 def manager_cards(request):
+    if request.method == "POST":
+        sent = send_due_reminders()
+        return redirect(f"/fidelite/cartes/?envoyes={sent}")
     cards = LoyaltyCard.objects.select_related("customer").order_by("customer__name", "pk")
     return screen(request, "loyalty_cards", cards=cards)
 
@@ -77,6 +84,7 @@ def scan(request):
         return screen(request, "loyalty_scan", selection=selection,
                       error="Carte inconnue. Vérifiez le QR code ou le code imprimé.")
 
+    LoyaltyCard.objects.filter(pk=card.pk).update(last_scan_at=timezone.now())
     ready = card.points == POINTS_PER_REWARD
     services = ()
     selected = None
@@ -135,7 +143,6 @@ def record_loyalty(request):
             notice = f"Passage enregistré. {card.points}/6 points."
             if card.points == POINTS_PER_REWARD:
                 notice += " La prochaine coupe est offerte."
-                transaction.on_commit(lambda: send_reward_reminder(card.pk, card.rewards_used))
         else:
             return screen(request, "loyalty_scan", error="Cette opération n’est plus disponible. Scannez à nouveau la carte.")
     return screen(request, "loyalty_scan", notice=notice)
@@ -145,31 +152,78 @@ def send_reward_reminder(card_id, cycle):
     with transaction.atomic():
         card = LoyaltyCard.objects.select_for_update(of=("self",)).select_related("customer").get(pk=card_id)
         customer = card.customer
+        reached = card.events.filter(kind=LoyaltyEvent.Kind.PAID).order_by("-created").values_list("created", flat=True).first()
         if (card.rewards_used != cycle or card.points != POINTS_PER_REWARD
-                or not customer.loyalty_email_opt_in or not customer.email):
-            return
+                or not customer.loyalty_email_opt_in or not customer.email
+                or not reached or timezone.now() < reached + timedelta(days=21)):
+            return False
         reminder, _ = LoyaltyReminder.objects.get_or_create(card=card, cycle=cycle)
         if reminder.status == LoyaltyReminder.Status.SENT:
-            return
+            return False
 
-        sent = False
-        smtp_unconfigured = (
-            settings.EMAIL_BACKEND == "django.core.mail.backends.smtp.EmailBackend" and not settings.EMAIL_HOST
+        sent = send_loyalty_email(
+            customer.email, "Votre prochaine coupe est offerte",
+            f"Bonjour {customer.name},\n\nVotre prochaine coupe est toujours offerte. "
+            "Présentez votre carte QR au salon lors de votre visite.\n\nÀ bientôt,\nL’équipe du salon",
         )
-        if not smtp_unconfigured:
-            try:
-                sent = bool(send_mail(
-                    "Votre prochaine coupe est offerte",
-                    f"Bonjour {customer.name},\n\n"
-                    "Vous avez validé les six passages de votre carte de fidélité. "
-                    "Votre prochaine coupe est offerte. Présentez votre carte QR au salon lors de votre visite.\n\n"
-                    "À bientôt,\nL’équipe du salon",
-                    None, [customer.email],
-                ))
-            except OSError as error:
-                logger.warning("Échec du rappel fidélité, type=%s", type(error).__name__)
         reminder.status = LoyaltyReminder.Status.SENT if sent else LoyaltyReminder.Status.FAILED
         reminder.save(update_fields=["status", "updated_at"])
+        return sent
+
+
+def send_loyalty_email(email, subject, body):
+    if settings.EMAIL_BACKEND == "django.core.mail.backends.smtp.EmailBackend" and not settings.EMAIL_HOST:
+        return False
+    try:
+        return bool(send_mail(subject, body, None, [email]))
+    except OSError as error:
+        logger.warning("Échec du rappel fidélité, type=%s", type(error).__name__)
+        return False
+
+
+def send_inactivity_reminder(card_id):
+    with transaction.atomic():
+        card = LoyaltyCard.objects.select_for_update(of=("self",)).select_related("customer").get(pk=card_id)
+        customer = card.customer
+        if not customer.loyalty_inactivity_opt_in or not customer.email or card.points == POINTS_PER_REWARD:
+            return False
+        last_visit = card.events.order_by("-created").values_list("created", flat=True).first()
+        activity = max(value for value in (last_visit, card.last_scan_at, card.created) if value)
+        if timezone.now() < activity + timedelta(days=28) or card.inactivity_reminded_for == activity:
+            return False
+        sent = send_loyalty_email(
+            customer.email, "Un rappel de votre carte de fidélité",
+            f"Bonjour {customer.name},\n\nPensez à présenter votre carte de fidélité "
+            "lors de votre prochaine visite au salon.\n\nÀ bientôt,\nL’équipe du salon",
+        )
+        if sent:
+            card.inactivity_reminded_for = activity
+            card.save(update_fields=["inactivity_reminded_for"])
+        return sent
+
+
+def send_due_reminders():
+    cards = LoyaltyCard.objects.filter(
+        Q(customer__loyalty_email_opt_in=True, points=POINTS_PER_REWARD)
+        | Q(customer__loyalty_inactivity_opt_in=True, points__lt=POINTS_PER_REWARD)
+    ).exclude(customer__email="")
+    sent = 0
+    for card_id, points, cycle in cards.values_list("pk", "points", "rewards_used").iterator():
+        if points == POINTS_PER_REWARD:
+            sent += send_reward_reminder(card_id, cycle)
+        else:
+            sent += send_inactivity_reminder(card_id)
+    return sent
+
+
+@csrf_exempt
+@require_POST
+def scheduled_reminders(request):
+    secret = os.environ.get("SALON_REMINDER_TOKEN", "")
+    supplied = request.headers.get("Authorization", "")
+    if not secret or not secrets.compare_digest(supplied.encode(), f"Bearer {secret}".encode()):
+        return HttpResponseForbidden()
+    return JsonResponse({"sent": send_due_reminders()})
 
 
 @cache_control(public=True, max_age=86400)
