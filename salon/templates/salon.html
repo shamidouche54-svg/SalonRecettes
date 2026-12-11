@@ -28,7 +28,7 @@
 .account-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.9rem}.account-role{display:block;color:var(--muted);font-size:.84rem;padding:.35rem .5rem}
 .shell-popover{position:absolute;z-index:5;top:calc(100% + .38rem);min-width:12rem;border:1px solid #536a74;border-radius:.8rem;background:#20313a;box-shadow:0 10px 24px #08121780;padding:.35rem}
 .shell-account .shell-popover,.shell-manage .shell-popover{right:0}.shell-popover a,.shell-popover button{display:flex;align-items:center;width:100%;min-height:44px;text-align:left;padding:.45rem .65rem;font-size:.94rem;color:var(--text);text-decoration:none;border-radius:.5rem}.shell-popover a:hover,.shell-popover a[aria-current]{background:#36514d;color:#ddf8e9}
-@media(max-width:550px){.shell-header{padding-inline:.75rem}.shell-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.22rem}.shell-nav-stylist{grid-template-columns:1fr 1.35fr}.shell-link{padding-inline:.25rem;font-size:.88rem}.shell-manage .shell-popover{right:auto;left:0}.account-name{max-width:5rem}}
+@media(max-width:550px){.shell-header{padding-inline:.75rem}.shell-nav{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;gap:.22rem}.shell-nav::-webkit-scrollbar{display:none}.shell-nav-stylist{display:grid;grid-template-columns:1fr 1.35fr}.shell-link{padding-inline:.45rem;font-size:.88rem}.shell-manage .shell-popover{right:auto;left:0}.account-name{max-width:5rem}}
 main{width:min(1158px,100%);margin:auto;padding:clamp(1rem,3vw,2rem)}.auth{max-width:480px;margin:6vh auto}
 section{background:linear-gradient(135deg,#1d2c37,var(--panel));border:1px solid var(--line);border-radius:1.25rem;padding:clamp(1rem,3vw,2rem);margin-bottom:1rem}
 h1,h2,p{margin-top:0}h1{font-size:clamp(1.8rem,5vw,3.2rem);letter-spacing:-.055em;line-height:1.1;margin-bottom:1rem}h2{font-size:1.25rem}
@@ -69,6 +69,7 @@ textarea{width:100%;resize:vertical}.customer-form{max-width:40rem}.customer-for
 .loyalty-balance .loyalty-points{gap:.65rem}.loyalty-balance .loyalty-points span{width:clamp(23px,6vw,32px);height:clamp(23px,6vw,32px)}
 .scan-primary,.crm-actions .button:not(.button-outline){background:linear-gradient(110deg,#93dbbd,#b9eee0);color:#08231d;box-shadow:0 6px 20px #4cd4a927}
 @media(max-width:550px){.crm-hero .heading{display:block}.crm-actions{margin-top:.7rem}.crm-stats{margin-top:1.2rem}}
+.quick-amounts,.quick-payments{display:flex;gap:.45rem;flex-wrap:wrap;margin:.1rem 0 .7rem}.quick-amounts button,.quick-payments button{min-height:40px;padding:.4rem .8rem}.quick-amounts button[aria-pressed=true],.quick-payments button[aria-pressed=true]{border-color:var(--mint);background:#263f3c;color:var(--text)}
 </style>
 </head>
 <body>
@@ -147,7 +148,7 @@ textarea{width:100%;resize:vertical}.customer-form{max-width:40rem}.customer-for
   <label><input type="radio" name="catalog_item" value=""{% if not entry_data.catalog_item %} checked{% endif %}><span>Saisie libre</span></label>
 </div></fieldset>
 {% endif %}
-<label for="amount">Montant encaissé (€)</label><input id="amount" name="amount" inputmode="decimal" placeholder="0,00" maxlength="9" value="{{ entry_data.amount|default:'' }}" {% if not catalog_items %}required{% endif %}>
+<label for="amount">Montant encaissé (€)</label><div class="quick-amounts" aria-label="Montants rapides"><button type="button" class="secondary amount-preset" data-amount="15">15 €</button><button type="button" class="secondary amount-preset" data-amount="20">20 €</button><button type="button" class="secondary amount-preset" data-amount="25">25 €</button><button type="button" class="secondary amount-preset" data-amount="30">30 €</button></div><input id="amount" name="amount" inputmode="decimal" placeholder="0,00" maxlength="9" value="{{ entry_data.amount|default:'' }}" {% if not catalog_items %}required{% endif %}>
 {% if catalog_items %}<div id="price-note-row">
 <label for="price-note">Motif de remise ou d’ajustement</label>
 <input id="price-note" name="price_note" maxlength="160" value="{{ entry_data.price_note|default:'' }}" placeholder="À renseigner si le prix change">
@@ -155,7 +156,7 @@ textarea{width:100%;resize:vertical}.customer-form{max-width:40rem}.customer-for
 <label for="payment-method">Mode de paiement</label><select id="payment-method" name="payment_method" required style="display:block;margin-bottom:.8rem">
 <option value="" disabled{% if not entry_data.payment_method %} selected{% endif %}>Choisir un mode</option>
 {% for value, label in payment_methods %}{% if value != "unknown" %}<option value="{{ value }}"{% if entry_data.payment_method == value %} selected{% endif %}>{{ label }}</option>{% endif %}{% endfor %}
-</select><div class="crm-actions"><button>Enregistrer la prestation</button><button name="next" value="loyalty" class="secondary">Enregistrer et scanner la carte</button></div></form></section>
+</select><div class="quick-payments" aria-label="Paiement rapide"><button type="button" class="secondary payment-preset" data-method="card">Carte</button><button type="button" class="secondary payment-preset" data-method="cash">Espèces</button></div><div class="crm-actions"><button>Enregistrer la prestation</button><button name="next" value="loyalty" class="secondary">Enregistrer et scanner la carte</button></div></form></section>
 {% endif %}
 <div id="receipts"><div class="metrics"><div class="metric">Total encaissé<strong>{{ total }}</strong>{{ count }} prestation{{ count|pluralize }}</div>
 {% for name, subtotal, num in totals %}<div class="metric">{{ name }}<strong>{{ subtotal }}</strong>{{ num }} prestation{{ num|pluralize }}</div>{% endfor %}</div>
@@ -187,6 +188,21 @@ document.addEventListener('keydown', event => {
     openMenu.querySelector('summary').focus();
   }
 });
+const amountField = document.querySelector('#amount');
+for (const button of document.querySelectorAll('.amount-preset')) {
+  button.addEventListener('click', () => {
+    amountField.value = button.dataset.amount;
+    amountField.dispatchEvent(new Event('input', {bubbles: true}));
+    amountField.focus();
+  });
+}
+const paymentField = document.querySelector('#payment-method');
+for (const button of document.querySelectorAll('.payment-preset')) {
+  button.addEventListener('click', () => {
+    paymentField.value = button.dataset.method;
+    paymentField.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+}
 const picks = document.querySelector('.catalog-picks');
 if (picks) {
   const amount = document.querySelector('#amount');
