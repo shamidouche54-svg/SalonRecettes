@@ -1,6 +1,6 @@
 <header class="shell-header">
   <div class="shell-top">
-    <strong class="brand">Salon Recettes</strong>
+    <a class="brand" href="/" aria-label="Revenir à la page précédente" title="Retour à la page précédente" onclick="if (history.length > 1) { history.back(); return false; }">Salon Recettes</a>
     {% if user.is_authenticated %}
       <details class="shell-menu shell-account">
         <summary><span class="account-initial" aria-hidden="true">{{ user.first_name|default:user.email|first|upper }}</span><span class="account-name">{{ user.first_name|default:user.email }}</span><span class="menu-chevron" aria-hidden="true"></span></summary>
