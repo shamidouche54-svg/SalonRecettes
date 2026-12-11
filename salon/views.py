@@ -19,7 +19,7 @@ from django.core.mail import send_mail
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.db.models import F
-from django.http import HttpResponseForbidden
+from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
@@ -30,7 +30,7 @@ from .models import AccessLink, Attempt, CatalogItem, Correction, PaymentMethod,
 User = get_user_model()
 
 def screen(request, page, **context):
-    return render(request, "salon.html", {"page": page, **context})
+    return render(request, "salon.html", {"page": page, "session_idle_seconds": settings.SESSION_COOKIE_AGE, **context})
 
 def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
@@ -80,8 +80,10 @@ def signin(request):
                     request.session.cycle_key()
                     request.session.pop("otp_setup", None)
                     request.session["pending"] = [user.pk, int(timezone.now().timestamp()), user.get_session_auth_hash()]
+                    request.session.set_expiry(300)
                     return redirect("/verification/")
                 login(request, user)
+                request.session.set_expiry(settings.SESSION_COOKIE_AGE)
                 return redirect("/")
         return screen(request, "login", error="Identifiants incorrects ou trop de tentatives. Réessayez dans quelques minutes.")
     return screen(request, "login")
@@ -115,6 +117,7 @@ def verify(request):
                         request.session.pop("pending", None)
                         request.session.pop("otp_setup", None)
                         request.session["verified"] = True
+                        request.session.set_expiry(settings.SESSION_COOKIE_AGE)
                         return redirect("/")
                     break
         error = "Code incorrect, déjà utilisé ou trop de tentatives."
@@ -126,6 +129,11 @@ def verify(request):
         qr_image.save(svg)
         qr_code = "data:image/svg+xml;base64," + base64.b64encode(svg.getvalue()).decode("ascii")
     return screen(request, "otp", error=error, setup_key=secret if setup else "", qr_code=qr_code)
+
+@require_POST
+@protected()
+def session_activity(request):
+    return HttpResponse(status=204)
 
 @require_POST
 def signout(request):

@@ -26,7 +26,7 @@ Désactivez `SALON_DEV`. Renseignez `SALON_SECRET` avec une clé aléatoire perm
 
 Exécutez les migrations avant de lancer `gunicorn --bind 127.0.0.1:8000 salon.wsgi`. Placez un proxy HTTPS devant Gunicorn. Activez `SALON_TRUST_PROXY=1` seulement si ce proxy remplace systématiquement l’en-tête X-Forwarded-Proto et si le serveur Gunicorn est inaccessible directement. Demandez à l’hébergeur de masquer les URL de type /acces/ dans ses journaux afin de préserver les liens à usage unique.
 
-Les sessions expirent après cinq minutes sans requête. Les invitations sont valables 24 heures et les liens de réinitialisation une heure. Les recettes sont ventilées selon le fuseau Europe/Paris. Le changement de mot de passe révoque les sessions existantes. Il ne réinitialise pas le second facteur du gérant.
+Les sessions expirent après 30 secondes d’inactivité. Les invitations sont valables 24 heures et les liens de réinitialisation une heure. Les recettes sont ventilées selon le fuseau Europe/Paris. Le changement de mot de passe révoque les sessions existantes. Il ne réinitialise pas le second facteur du gérant.
 
 ## Vérification
 

@@ -171,7 +171,7 @@ textarea{width:100%;resize:vertical}.customer-form{max-width:40rem}.customer-for
 </details></td>{% endif %}</tr>{% empty %}<tr><td colspan="{% if user.is_staff %}6{% else %}4{% endif %}">Aucune prestation enregistrée.</td></tr>{% endfor %}</tbody></table></div></section></div>
 {% endif %}
 </main>
-{% if user.is_authenticated %}<script>
+{% if user.is_authenticated and session_idle_seconds %}<script>
 const logoutForm = document.querySelector('#logout');
 const menus = [...document.querySelectorAll('.shell-menu')];
 document.addEventListener('click', event => {
@@ -209,7 +209,60 @@ if (picks) {
   amount.addEventListener('input', updatePriceNote);
   updatePriceNote();
 }
-const deadline = Date.now() + 300000;
+const idleDuration = {{ session_idle_seconds }} * 1000;
+let deadline = Date.now() + idleDuration;
+let idleTimer;
+let activityTimer;
+let lastActivitySent = 0;
+let expired = false;
+
+function closeExpiredSession() {
+  if (expired || Date.now() < deadline) return;
+  expired = true;
+  clearTimeout(activityTimer);
+  document.querySelector('main').replaceChildren();
+  logoutForm.requestSubmit();
+}
+
+async function sendActivity() {
+  activityTimer = undefined;
+  if (expired || Date.now() >= deadline) return;
+  lastActivitySent = Date.now();
+  try {
+    const response = await fetch("{% url 'session_activity' %}", {
+      method: 'POST',
+      headers: {'X-CSRFToken': logoutForm.elements.csrfmiddlewaretoken.value},
+      redirect: 'manual'
+    });
+    if (response.type === 'opaqueredirect' || response.status === 403) {
+      deadline = 0;
+      closeExpiredSession();
+    }
+  } catch {
+    // Network failures never extend the server-side session.
+  }
+}
+
+function registerActivity(event) {
+  if (!event.isTrusted || document.hidden) return;
+  if (expired || Date.now() >= deadline) {
+    closeExpiredSession();
+    return;
+  }
+  deadline = Date.now() + idleDuration;
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(closeExpiredSession, idleDuration);
+  if (activityTimer === undefined) {
+    activityTimer = setTimeout(sendActivity, Math.max(0, lastActivitySent + 2000 - Date.now()));
+  }
+}
+
+idleTimer = setTimeout(closeExpiredSession, idleDuration);
+for (const event of ['pointerdown', 'keydown', 'input', 'wheel', 'touchmove']) {
+  document.addEventListener(event, registerActivity, {passive: true});
+}
+document.addEventListener('visibilitychange', closeExpiredSession);
+window.addEventListener('pageshow', closeExpiredSession);
 const status = document.querySelector('#live-status');
 let refreshing = false;
 async function syncReceipts() {
@@ -242,14 +295,5 @@ if (status) {
   syncReceipts();
   setInterval(syncReceipts, 5000);
 }
-function closeExpiredSession() {
-  if (Date.now() >= deadline) {
-    document.querySelector('main').replaceChildren();
-    logoutForm.requestSubmit();
-  }
-}
-setTimeout(closeExpiredSession, 300000);
-document.addEventListener('visibilitychange', closeExpiredSession);
-window.addEventListener('pageshow', closeExpiredSession);
 </script>{% endif %}
 </body></html>

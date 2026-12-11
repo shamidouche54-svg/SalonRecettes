@@ -32,7 +32,7 @@ AUTH_PASSWORD_VALIDATORS = [{"NAME": "django.contrib.auth.password_validation.Mi
                              "OPTIONS": {"min_length": 12}},
                             {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"}]
 LOGIN_URL = "/connexion/"
-SESSION_COOKIE_AGE = 300
+SESSION_COOKIE_AGE = 30
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = SECURE_SSL_REDIRECT = not DEBUG

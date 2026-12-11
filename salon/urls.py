@@ -19,6 +19,7 @@ urlpatterns = [
     path("clients/<int:pk>/", management.customer_form, name="customer"),
     path("clients/<int:pk>/prestations/", management.customer_service, name="customer_service"),
     path("", v.dashboard), path("connexion/", v.signin), path("verification/", v.verify),
+    path("session/activite/", v.session_activity, name="session_activity"),
     path("deconnexion/", v.signout), path("oubli/", v.forgot), path("acces/<str:token>/", v.activate),
     path("comptes/", v.accounts), path("comptes/<int:pk>/", v.account_action),
     path("prestations/", v.record), path("prestations/<int:pk>/correction/", v.correct),

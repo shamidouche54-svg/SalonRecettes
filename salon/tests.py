@@ -86,6 +86,21 @@ class SalonTests(TestCase):
         self.assertNotIn("sessionid", response.cookies)
         self.assertIn("no-store", response.headers["Cache-Control"])
 
+    def test_interaction_renews_a_live_session_but_cannot_revive_it(self):
+        from django.contrib.sessions.models import Session
+
+        self.sign_in(self.client, self.stylist)
+        session_key = self.client.cookies["sessionid"].value
+        sessions = Session.objects.filter(session_key=session_key)
+        sessions.update(expire_date=timezone.now() + timedelta(seconds=5))
+        self.assertEqual(self.client.get("/session/activite/").status_code, 405)
+        self.assertEqual(self.client.post("/session/activite/").status_code, 204)
+        renewed = sessions.get().expire_date - timezone.now()
+        self.assertGreater(renewed, timedelta(seconds=29))
+        self.assertLessEqual(renewed, timedelta(seconds=30))
+        sessions.update(expire_date=timezone.now() - timedelta(seconds=1))
+        self.assertRedirects(self.client.post("/session/activite/"), "/connexion/")
+
     def test_csrf_recovery_keeps_protection_and_refreshes_cookie(self):
         client = Client(enforce_csrf_checks=True)
         invalid = client.post("/connexion/", {"email": self.stylist.username})
