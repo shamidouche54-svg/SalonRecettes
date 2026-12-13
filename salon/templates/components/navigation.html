@@ -6,6 +6,7 @@
         <summary><span class="account-initial" aria-hidden="true">{{ user.first_name|default:user.email|first|upper }}</span><span class="account-name">{{ user.first_name|default:user.email }}</span><span class="menu-chevron" aria-hidden="true"></span></summary>
         <div class="shell-popover">
           <span class="account-role">{% if user.is_staff %}Compte gérant{% else %}Compte coiffeur{% endif %}</span>
+          {% if user.is_staff %}<a href="{% url 'subscription' %}">Abonnement</a>{% endif %}
           <form id="logout" method="post" action="/deconnexion/">{% csrf_token %}<button class="secondary">Changer de compte</button></form>
         </div>
       </details>

@@ -87,3 +87,17 @@ GitHub Actions. Le workflow Rappels de fidélité appelle le serveur via HTTPS.
 Pour utiliser les SMS, définissez `SALON_BREVO_SMS_SENDER` dans Render,
 conservez la clé Brevo et vérifiez que le compte dispose de crédits SMS.
 Sélectionnez SMS dans la fiche du client et activez les rappels souhaités.
+
+### Abonnement mensuel Stripe
+
+Créez dans Stripe un prix récurrent mensuel, puis renseignez dans Render
+`STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID` et `STRIPE_WEBHOOK_SECRET`. Déclarez
+l’endpoint `https://salon-recettes.onrender.com/stripe/webhook/` dans Stripe et
+abonnez-le aux événements `checkout.session.completed`,
+`customer.subscription.created`, `customer.subscription.updated` et
+`customer.subscription.deleted`. Stripe Checkout collecte le moyen de paiement
+et Stripe Billing gère les renouvellements. Le serveur n’active l’accès qu’après
+réception de l’état d’abonnement signé par Stripe. Après la période d’essai, un
+abonnement impayé ou expiré bloque les pages métier et laisse accessible la page
+Abonnement pour régulariser. Les identifiants Stripe sont des secrets et ne
+doivent pas être ajoutés au dépôt.

@@ -87,6 +87,32 @@ class Attempt(models.Model):
     count = models.PositiveIntegerField(default=0)
 
 
+class Subscription(models.Model):
+    class Status(models.TextChoices):
+        TRIALING = "trialing", "Essai gratuit"
+        ACTIVE = "active", "Actif"
+        PAST_DUE = "past_due", "Paiement en retard"
+        INACTIVE = "inactive", "Inactif"
+
+    manager = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                                   related_name="salon_subscription")
+    stripe_customer_id = models.CharField(max_length=255, blank=True)
+    stripe_subscription_id = models.CharField(max_length=255, blank=True, unique=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.TRIALING)
+    trial_ends_at = models.DateTimeField(null=True, blank=True)
+    current_period_ends_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def has_access(self):
+        from django.utils import timezone
+
+        if self.status == self.Status.ACTIVE:
+            return self.current_period_ends_at is None or self.current_period_ends_at > timezone.now()
+        return (self.status == self.Status.TRIALING and self.trial_ends_at is not None
+                and self.trial_ends_at > timezone.now())
+
+
 class DailyReconciliation(models.Model):
     day = models.DateField(unique=True)
     card_cents = models.PositiveIntegerField()

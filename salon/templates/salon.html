@@ -99,6 +99,15 @@ textarea{width:100%;resize:vertical}.customer-form{max-width:40rem}.customer-for
 <section class="auth"><h1>Mot de passe oublié</h1><form method="post">{% csrf_token %}<label for="email">Adresse e-mail</label><input id="email" name="email" type="email" required><button>Envoyer le lien</button></form><p style="margin-top:1rem"><a href="/connexion/">Retour à la connexion</a></p></section>
 {% elif page == 'activate' %}
 <section class="auth"><h1>Choisir un mot de passe</h1><form method="post">{% csrf_token %}<label for="password">Nouveau mot de passe</label><input id="password" name="password" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required><button>Enregistrer le mot de passe</button></form></section>
+{% elif page == 'subscription' %}
+<section class="auth"><h1>Abonnement Salon Recettes</h1>
+{% if plan.has_access %}<p class="notice" role="status">{% if plan.status == 'trialing' %}Votre période d’essai est active jusqu’au {{ plan.trial_ends_at|date:"d/m/Y" }}.{% else %}Votre abonnement est actif.{% endif %}</p>
+{% else %}<p class="error" role="alert">L’abonnement est inactif ou le paiement est en attente. L’accès aux fonctions du salon est suspendu jusqu’à confirmation du paiement.</p>{% endif %}
+{% if plan.current_period_ends_at %}<p>Prochaine échéance : {{ plan.current_period_ends_at|date:"d/m/Y" }}.</p>{% endif %}
+{% if stripe_ready %}<form method="post" action="{% url 'subscription_checkout' %}">{% csrf_token %}<button>{% if plan.stripe_subscription_id %}Mettre à jour mon paiement{% else %}Activer l’abonnement mensuel{% endif %}</button></form>
+{% if plan.stripe_customer_id %}<form method="post" action="{% url 'subscription_portal' %}" style="margin-top:.7rem">{% csrf_token %}<button class="secondary">Gérer mon abonnement Stripe</button></form>{% endif %}
+<p class="muted" style="margin-top:1rem">Le statut est actualisé après confirmation sécurisée de Stripe.</p>
+{% else %}<p>Le paiement Stripe n’est pas encore configuré. L’administrateur doit renseigner les clés API et le prix mensuel dans l’hébergement.</p>{% endif %}</section>
 {% elif page == 'invalid' %}
 <section class="auth"><h1>Lien indisponible</h1><p>Ce lien est expiré, invalide ou a déjà été utilisé.</p><a href="/oubli/">Demander un nouveau lien de réinitialisation</a></section>
 {% elif page == 'loyalty_cards' %}

@@ -64,3 +64,7 @@ elif os.getenv("SALON_RESEND_API_KEY"):
     EMAIL_BACKEND = "salon.email.ResendBackend"
 
 CSRF_FAILURE_VIEW = "salon.views.csrf_failure"
+STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY", "")
+STRIPE_PRICE_ID = os.getenv("STRIPE_PRICE_ID", "")
+STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "")
+SUBSCRIPTION_TRIAL_DAYS = int(os.getenv("SUBSCRIPTION_TRIAL_DAYS", "14"))

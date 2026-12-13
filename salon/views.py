@@ -3,7 +3,7 @@ import hashlib
 import re
 import secrets
 import uuid
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from functools import wraps
 from io import BytesIO
@@ -24,8 +24,9 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
+from django.views.decorators.csrf import csrf_exempt
 
-from .models import AccessLink, Attempt, CatalogItem, Correction, PaymentMethod, Profile, Service
+from .models import AccessLink, Attempt, CatalogItem, Correction, PaymentMethod, Profile, Service, Subscription
 
 User = get_user_model()
 
@@ -49,7 +50,7 @@ def allowed(request, action, identity=""):
             result = False
     return result
 
-def protected(admin=False):
+def protected(admin=False, subscription=True):
     def decorator(fn):
         @never_cache
         @wraps(fn)
@@ -61,6 +62,13 @@ def protected(admin=False):
             if request.user.is_staff and not request.session.get("verified"):
                 logout(request)
                 return redirect("/connexion/")
+            if request.user.is_staff:
+                plan, _ = Subscription.objects.get_or_create(
+                    manager=request.user,
+                    defaults={"trial_ends_at": timezone.now() + timedelta(days=settings.SUBSCRIPTION_TRIAL_DAYS)},
+                )
+                if subscription and not plan.has_access:
+                    return redirect("/abonnement/")
             if request.headers.get("X-Salon-Refresh") != "1":
                 request.session.set_expiry(settings.SESSION_COOKIE_AGE)
             return fn(request, *args, **kwargs)
@@ -77,6 +85,10 @@ def signin(request):
             user = authenticate(request, username=email, password=request.POST.get("password", "")[:1024])
             if user:
                 if user.is_staff:
+                    Subscription.objects.get_or_create(
+                        manager=user,
+                        defaults={"trial_ends_at": timezone.now() + timedelta(days=settings.SUBSCRIPTION_TRIAL_DAYS)},
+                    )
                     request.session.cycle_key()
                     request.session.pop("otp_setup", None)
                     request.session["pending"] = [user.pk, int(timezone.now().timestamp()), user.get_session_auth_hash()]
@@ -134,6 +146,97 @@ def verify(request):
 @protected()
 def session_activity(request):
     return HttpResponse(status=204)
+
+
+@protected(subscription=False)
+def subscription_page(request):
+    if not request.user.is_staff:
+        return HttpResponseForbidden()
+    plan, _ = Subscription.objects.get_or_create(
+        manager=request.user,
+        defaults={"trial_ends_at": timezone.now() + timedelta(days=settings.SUBSCRIPTION_TRIAL_DAYS)},
+    )
+    return screen(request, "subscription", plan=plan,
+                  stripe_ready=bool(settings.STRIPE_SECRET_KEY and settings.STRIPE_PRICE_ID))
+
+
+@require_POST
+@protected(subscription=False)
+def subscription_checkout(request):
+    if not request.user.is_staff:
+        return HttpResponseForbidden()
+    if not settings.STRIPE_SECRET_KEY or not settings.STRIPE_PRICE_ID:
+        return screen(request, "subscription", error="Le paiement en ligne n’est pas encore configuré.",
+                      plan=Subscription.objects.get_or_create(manager=request.user)[0], stripe_ready=False)
+    import stripe
+    stripe.api_key = settings.STRIPE_SECRET_KEY
+    plan, _ = Subscription.objects.get_or_create(manager=request.user)
+    session = stripe.checkout.Session.create(
+        mode="subscription",
+        line_items=[{"price": settings.STRIPE_PRICE_ID, "quantity": 1}],
+        customer=plan.stripe_customer_id or None,
+        customer_email=None if plan.stripe_customer_id else request.user.email,
+        client_reference_id=str(request.user.pk),
+        metadata={"manager_id": str(request.user.pk)},
+        subscription_data={"metadata": {"manager_id": str(request.user.pk)}},
+        success_url=f"{settings.PUBLIC_URL}/abonnement/?paiement=retour",
+        cancel_url=f"{settings.PUBLIC_URL}/abonnement/?paiement=annule",
+    )
+    return redirect(session.url)
+
+
+@require_POST
+@protected(subscription=False)
+def subscription_portal(request):
+    if not request.user.is_staff:
+        return HttpResponseForbidden()
+    plan = Subscription.objects.filter(manager=request.user).first()
+    if not plan or not plan.stripe_customer_id or not settings.STRIPE_SECRET_KEY:
+        return redirect("/abonnement/")
+    import stripe
+    stripe.api_key = settings.STRIPE_SECRET_KEY
+    session = stripe.billing_portal.Session.create(
+        customer=plan.stripe_customer_id,
+        return_url=f"{settings.PUBLIC_URL}/abonnement/",
+    )
+    return redirect(session.url)
+
+
+@csrf_exempt
+@require_POST
+def stripe_webhook(request):
+    if not settings.STRIPE_WEBHOOK_SECRET:
+        return HttpResponse(status=503)
+    import stripe
+    try:
+        event = stripe.Webhook.construct_event(
+            request.body, request.headers.get("Stripe-Signature", ""), settings.STRIPE_WEBHOOK_SECRET,
+        )
+    except (ValueError, stripe.error.SignatureVerificationError):
+        return HttpResponse(status=400)
+    kind = event["type"]
+    obj = event["data"]["object"]
+    if kind == "checkout.session.completed":
+        manager_id = (obj.get("metadata") or {}).get("manager_id") or obj.get("client_reference_id")
+        if manager_id and obj.get("mode") == "subscription":
+            Subscription.objects.filter(manager_id=manager_id).update(
+                stripe_customer_id=obj.get("customer") or "",
+                stripe_subscription_id=obj.get("subscription") or "",
+            )
+    elif kind.startswith("customer.subscription."):
+        manager_id = (obj.get("metadata") or {}).get("manager_id")
+        plan = Subscription.objects.filter(manager_id=manager_id).first() if manager_id else None
+        if plan:
+            items = (obj.get("items") or {}).get("data", [])
+            end = max((item.get("current_period_end", 0) for item in items), default=0)
+            plan.stripe_customer_id = obj.get("customer") or plan.stripe_customer_id
+            plan.stripe_subscription_id = obj.get("id") or plan.stripe_subscription_id
+            status = obj.get("status", "inactive")
+            plan.status = status if status in Subscription.Status.values else Subscription.Status.INACTIVE
+            plan.current_period_ends_at = datetime.fromtimestamp(end, tz=UTC) if end else None
+            plan.save(update_fields=["stripe_customer_id", "stripe_subscription_id", "status",
+                                     "current_period_ends_at", "updated_at"])
+    return HttpResponse(status=200)
 
 @require_POST
 def signout(request):
