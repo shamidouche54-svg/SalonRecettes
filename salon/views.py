@@ -331,20 +331,33 @@ def ledger(request, error="", entry_data=None):
         "corrections__actor").order_by("-created")
     if not request.user.is_staff:
         entries = entries.filter(stylist=request.user)
-    totals = {user.pk: [user.first_name, 0, 0] for user in
+    totals = {user.pk: [user.first_name or user.username, 0, 0] for user in
               User.objects.filter(is_staff=False, is_active=True).order_by("first_name")} if request.user.is_staff else {}
     rows = []
     total = 0
+    hourly = [0] * 12
     for entry in entries:
-        name = entry.stylist.first_name
+        name = entry.stylist.first_name or entry.stylist.username
         group = totals.setdefault(entry.stylist_id, [name, 0, 0])
         group[1] += entry.cents
         group[2] += 1
         total += entry.cents
+        hourly[timezone.localtime(entry.created).hour // 2] += entry.cents
         rows.append((entry, euros(entry.cents), [(c, euros(c.before), euros(c.after)) for c in entry.corrections.all()]))
+    peak = max(hourly) or 1
+    hour_bars = [
+        {"label": f"{index * 2:02d}h", "value": euros(value), "percent": round(value * 100 / peak)}
+        for index, value in enumerate(hourly)
+    ]
+    team_breakdown = [
+        {"name": name, "amount": euros(cents), "count": count, "percent": round(cents * 100 / total) if total else 0}
+        for name, cents, count in sorted(totals.values(), key=lambda item: (-item[1], item[0])) if count
+    ]
     return screen(request, "dashboard", date=selected.isoformat(), rows=rows, total=euros(total),
                   totals=[(name, euros(cents), count) for name, cents, count in totals.values()],
-                  count=len(rows), request_id=uuid.uuid4(), error=error, payment_methods=PaymentMethod.choices,
+                  count=len(rows), average=euros(round(Decimal(total) / len(rows))) if rows else euros(0),
+                  hour_bars=hour_bars, team_breakdown=team_breakdown,
+                  request_id=uuid.uuid4(), error=error, payment_methods=PaymentMethod.choices,
                   catalog_items=CatalogItem.objects.filter(active=True) if not request.user.is_staff else (),
                   entry_data=entry_data or {})
 

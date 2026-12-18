@@ -1,0 +1,51 @@
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Total encaissé</span><span class="kpi-icon">{% include 'components/icon.html' with icon="wallet" %}</span></div>
+    <strong class="kpi-value">{{ total }}</strong><span class="kpi-caption">Pour la journée sélectionnée</span>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Prestations</span><span class="kpi-icon">{% include 'components/icon.html' with icon="scissors" %}</span></div>
+    <strong class="kpi-value">{{ count }}</strong><span class="kpi-caption">Encaissements enregistrés</span>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Panier moyen</span><span class="kpi-icon">{% include 'components/icon.html' with icon="chart" %}</span></div>
+    <strong class="kpi-value">{{ average }}</strong><span class="kpi-caption">Par prestation</span>
+  </div>
+</div>
+<div class="insight-grid">
+  <section>
+    <div class="panel-heading">
+      <div><h2>Activité de la journée</h2><p>Encaissements par tranche de 2 heures</p></div>
+      <span class="chart-legend"><span class="live-dot"></span> Recettes</span>
+    </div>
+    {% if count %}
+    <div class="hour-chart" aria-label="Encaissements par tranche de deux heures">
+      {% for slot in hour_bars %}
+      <div class="hour-column" tabindex="0" role="img" aria-label="{{ slot.label }} · {{ slot.value }}" title="{{ slot.label }} · {{ slot.value }}">
+        <div class="hour-fill" style="--pct:{{ slot.percent }}%"></div>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="hour-labels" aria-hidden="true">
+      {% for slot in hour_bars %}<span>{% if forloop.counter0|divisibleby:2 %}{{ slot.label }}{% endif %}</span>{% endfor %}
+    </div>
+    {% else %}<div class="empty-state">Aucun encaissement pour cette journée.</div>{% endif %}
+  </section>
+  <section>
+    <div class="panel-heading"><div><h2>Répartition par coiffeur</h2><p>Part des recettes du salon</p></div></div>
+    {% if team_breakdown %}
+    <ul class="team-list">
+      {% for person in team_breakdown %}
+      <li class="team-row">
+        <span class="team-initial" aria-hidden="true">{{ person.name|first|upper }}</span>
+        <div class="team-info">
+          <div class="team-line"><strong>{{ person.name }}</strong><span class="team-amount">{{ person.amount }}</span></div>
+          <div class="team-track" aria-hidden="true"><div class="team-fill" style="width:{{ person.percent }}%"></div></div>
+          <small>{{ person.count }} prestation{{ person.count|pluralize }} · {{ person.percent }} %</small>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<div class="empty-state">Aucune activité d’équipe à afficher.</div>{% endif %}
+  </section>
+</div>

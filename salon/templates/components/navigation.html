@@ -1,35 +1,40 @@
-<header class="shell-header">
-  <div class="shell-top">
-    <a class="brand" href="/" aria-label="Revenir à la page précédente" title="Retour à la page précédente" onclick="if (history.length > 1) { history.back(); return false; }">Salon Recettes</a>
-    {% if user.is_authenticated %}
-      <details class="shell-menu shell-account">
-        <summary><span class="account-initial" aria-hidden="true">{{ user.first_name|default:user.email|first|upper }}</span><span class="account-name">{{ user.first_name|default:user.email }}</span><span class="menu-chevron" aria-hidden="true"></span></summary>
-        <div class="shell-popover">
-          <span class="account-role">{% if user.is_staff %}Compte gérant{% else %}Compte coiffeur{% endif %}</span>
-          {% if user.is_staff %}<a href="{% url 'subscription' %}">Abonnement</a>{% endif %}
-          <form id="logout" method="post" action="/deconnexion/">{% csrf_token %}<button class="secondary">Changer de compte</button></form>
-        </div>
-      </details>
+{% if user.is_authenticated %}
+<aside class="sidebar">
+  <a class="brand sidebar-brand" href="/" title="Retour à la page précédente" onclick="if (history.length > 1) { history.back(); return false; }">
+    <span class="brand-mark">{% include 'components/icon.html' with icon="scissors" %}</span>
+    <span class="brand-word">Salon<span>Recettes</span><small>Espace professionnel</small></span>
+  </a>
+  <nav class="side-nav" aria-label="Menu principal">
+    <span class="nav-caption">Espace salon</span>
+    <a class="side-link{% if page == 'dashboard' %} is-active{% endif %}" href="/"{% if page == 'dashboard' %} aria-current="page"{% endif %}>
+      {% include 'components/icon.html' with icon="home" %}<span>{% if user.is_staff %}Vue d’ensemble{% else %}Mes prestations{% endif %}</span>
+    </a>
+    {% if user.is_staff %}
+    <a class="side-link{% if page == 'customers' or page == 'customer' %} is-active{% endif %}" href="{% url 'customers' %}"{% if page == 'customers' or page == 'customer' %} aria-current="location"{% endif %}>
+      {% include 'components/icon.html' with icon="users" %}<span>Clients</span>
+    </a>
+    <a class="side-link{% if page == 'loyalty_cards' or page == 'loyalty_card' %} is-active{% endif %}" href="{% url 'loyalty_cards' %}"{% if page == 'loyalty_cards' or page == 'loyalty_card' %} aria-current="location"{% endif %}>
+      {% include 'components/icon.html' with icon="card" %}<span>Fidélité</span>
+    </a>
+    <a class="side-link{% if page == 'analytics' %} is-active{% endif %}" href="{% url 'analytics' %}"{% if page == 'analytics' %} aria-current="page"{% endif %}>
+      {% include 'components/icon.html' with icon="chart" %}<span>Analyses</span>
+    </a>
+    <span class="nav-caption nav-caption-secondary">Administration</span>
+    <a class="side-link{% if page == 'reconciliation' %} is-active{% endif %}" href="{% url 'reconciliation' %}"{% if page == 'reconciliation' %} aria-current="page"{% endif %}>
+      {% include 'components/icon.html' with icon="wallet" %}<span>Clôture de caisse</span>
+    </a>
+    <a class="side-link{% if page == 'catalog' %} is-active{% endif %}" href="{% url 'catalog' %}"{% if page == 'catalog' %} aria-current="page"{% endif %}>
+      {% include 'components/icon.html' with icon="scissors" %}<span>Catalogue</span>
+    </a>
+    <a class="side-link{% if page == 'accounts' %} is-active{% endif %}" href="/comptes/"{% if page == 'accounts' %} aria-current="page"{% endif %}>
+      {% include 'components/icon.html' with icon="users" %}<span>Équipe</span>
+    </a>
+    {% else %}
+    <a class="side-link{% if page == 'loyalty_scan' %} is-active{% endif %}" href="{% url 'loyalty_scan' %}"{% if page == 'loyalty_scan' %} aria-current="page"{% endif %}>
+      {% include 'components/icon.html' with icon="scan" %}<span>Scanner une carte</span>
+    </a>
     {% endif %}
-  </div>
-  {% if user.is_authenticated %}
-    <nav class="shell-nav{% if not user.is_staff %} shell-nav-stylist{% endif %}" aria-label="Menu principal">
-      <a class="shell-link nav-revenue" href="/"{% if page == 'dashboard' %} aria-current="page"{% endif %}>Recettes</a>
-      {% if user.is_staff %}
-        <a class="shell-link nav-customers" href="{% url 'customers' %}"{% if page == 'customers' or page == 'customer' %} aria-current="{% if page == 'customers' %}page{% else %}location{% endif %}"{% endif %}>Clients</a>
-        <a class="shell-link nav-loyalty" href="{% url 'loyalty_cards' %}"{% if page == 'loyalty_cards' or page == 'loyalty_card' %} aria-current="{% if page == 'loyalty_cards' %}page{% else %}location{% endif %}"{% endif %}>Fidélité</a>
-        <a class="shell-link nav-analytics" href="{% url 'analytics' %}"{% if page == 'analytics' %} aria-current="page"{% endif %}>Analyses</a>
-        <details class="shell-menu shell-manage"{% if page == 'reconciliation' or page == 'catalog' or page == 'accounts' %} data-active{% endif %}>
-          <summary class="shell-link nav-manage">Gestion <span class="menu-chevron" aria-hidden="true"></span></summary>
-          <div class="shell-popover">
-            <a href="{% url 'reconciliation' %}"{% if page == 'reconciliation' %} aria-current="page"{% endif %}>Clôture</a>
-            <a href="{% url 'catalog' %}"{% if page == 'catalog' %} aria-current="location"{% endif %}>Catalogue</a>
-            <a href="/comptes/"{% if page == 'accounts' %} aria-current="location"{% endif %}>Équipe</a>
-          </div>
-        </details>
-      {% else %}
-        <a class="shell-link nav-loyalty" href="{% url 'loyalty_scan' %}"{% if page == 'loyalty_scan' %} aria-current="location"{% endif %}>Scanner une carte</a>
-      {% endif %}
-    </nav>
-  {% endif %}
-</header>
+  </nav>
+  <div class="sidebar-footer"><span class="footer-dot"></span> Espace sécurisé</div>
+</aside>
+{% endif %}

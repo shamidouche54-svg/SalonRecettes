@@ -1,0 +1,12 @@
+<div class="dashboard-heading">
+  <div>
+    <div class="eyebrow">{% include 'components/icon.html' with icon="activity" %} Pilotage du salon</div>
+    <h1>Vue d’ensemble</h1>
+    <p>Suivez les encaissements et l’activité de votre équipe.</p>
+    <span id="live-status" class="live-pill" role="status">Synchronisation…</span>
+  </div>
+  <form class="date-filter" method="get" action="/">
+    <div><label for="date">Journée affichée</label><input id="date" name="date" type="date" value="{{ date }}" required></div>
+    <button>{% include 'components/icon.html' with icon="calendar" %} Afficher</button>
+  </form>
+</div>

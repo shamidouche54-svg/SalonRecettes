@@ -5,75 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="same-origin">
 <title>Salon Recettes</title>
-<style>
-:root{color-scheme:dark;--bg:#10191e;--panel:#17242b;--text:#f4f8f6;--muted:#b3c5cb;--line:#34464e;--mint:#a1e5c7;--violet:#c7b9f1;--amber:#f2d3a2}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 87% 2%,#28324a 0,transparent 37%),radial-gradient(ellipse at 0% 26%,#1a3935 0,transparent 32%),var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
-.shell-header{border-bottom:1px solid var(--line);background:#15232b;padding:.75rem max(1rem,calc((100vw - 1100px)/2)) 0}
-.shell-top{display:flex;align-items:center;justify-content:space-between;gap:.8rem;min-height:47px;padding-bottom:.65rem}
-.brand{color:inherit;text-decoration:none;border-radius:.35rem}.brand:focus-visible{outline:2px solid var(--mint);outline-offset:4px}.brand{font-size:clamp(1rem,4vw,1.3rem);letter-spacing:-.025em;display:flex;align-items:center;gap:.65rem;white-space:nowrap}
-.brand::before{content:"";width:.9rem;height:.9rem;background:linear-gradient(145deg,var(--mint),var(--violet));border-radius:.23rem;transform:rotate(45deg);margin-left:.15rem}
-.shell-nav{display:flex;align-items:center;gap:.38rem;padding:.24rem 0 .58rem}
-.shell-link{display:flex;align-items:center;justify-content:center;gap:.43rem;min-height:44px;padding:.45rem .72rem;border:1px solid transparent;border-radius:.65rem;color:var(--muted);font-size:.94rem;font-weight:650;text-decoration:none;white-space:nowrap}
-.shell-link:hover,.shell-menu>summary:hover{background:#263940;color:var(--text)}
-.shell-link[aria-current],.shell-menu[data-active]>.shell-link{border-color:var(--nav-border,#487263);background:var(--nav-fill,#243d37);color:var(--nav-color,var(--mint))}
-.nav-customers{--nav-border:#665d81;--nav-fill:#36334a;--nav-color:#e0d5ff}
-.nav-loyalty{--nav-border:#655b44;--nav-fill:#393526;--nav-color:var(--amber)}
-.nav-analytics{--nav-border:#47657b;--nav-fill:#263e51;--nav-color:#c3e1fa}
-.nav-manage{--nav-border:#52666d;--nav-fill:#2b4046;--nav-color:#deedf0}
-.shell-menu{position:relative}.shell-menu>summary{list-style:none;cursor:pointer}.shell-menu>summary::-webkit-details-marker{display:none}
-.menu-chevron{width:.42rem;height:.42rem;border-right:1.75px solid currentColor;border-bottom:1.75px solid currentColor;transform:rotate(45deg);margin:0 .2rem .2rem;flex:none}
-.shell-menu[open]>summary .menu-chevron{transform:rotate(225deg);margin:.2rem .2rem 0}
-.shell-account>summary{min-height:44px;display:flex;align-items:center;gap:.45rem;max-width:min(42vw,240px);padding:.25rem .55rem .25rem .3rem;border:1px solid var(--line);border-radius:.8rem;color:var(--text)}
-.account-initial{display:grid;place-items:center;flex:none;width:1.85rem;height:1.85rem;border-radius:.55rem;background:#3a5653;color:#e0f6e8;font-size:.88rem}
-.account-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.9rem}.account-role{display:block;color:var(--muted);font-size:.84rem;padding:.35rem .5rem}
-.shell-popover{position:absolute;z-index:5;top:calc(100% + .38rem);min-width:12rem;border:1px solid #536a74;border-radius:.8rem;background:#20313a;box-shadow:0 10px 24px #08121780;padding:.35rem}
-.shell-account .shell-popover,.shell-manage .shell-popover{right:0}.shell-popover a,.shell-popover button{display:flex;align-items:center;width:100%;min-height:44px;text-align:left;padding:.45rem .65rem;font-size:.94rem;color:var(--text);text-decoration:none;border-radius:.5rem}.shell-popover a:hover,.shell-popover a[aria-current]{background:#36514d;color:#ddf8e9}
-@media(max-width:550px){.shell-header{padding-inline:.75rem}.shell-nav{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;gap:.22rem}.shell-nav::-webkit-scrollbar{display:none}.shell-nav-stylist{display:grid;grid-template-columns:1fr 1.35fr}.shell-link{padding-inline:.45rem;font-size:.88rem}.shell-manage .shell-popover{right:auto;left:0}.account-name{max-width:5rem}}
-main{width:min(1158px,100%);margin:auto;padding:clamp(1rem,3vw,2rem)}.auth{max-width:480px;margin:6vh auto}
-section{background:linear-gradient(135deg,#1d2c37,var(--panel));border:1px solid var(--line);border-radius:1.25rem;padding:clamp(1rem,3vw,2rem);margin-bottom:1rem}
-h1,h2,p{margin-top:0}h1{font-size:clamp(1.8rem,5vw,3.2rem);letter-spacing:-.055em;line-height:1.1;margin-bottom:1rem}h2{font-size:1.25rem}
-label{display:block;font-weight:650;margin-bottom:.35rem}input,button{font:inherit;border-radius:.65rem;padding:.65rem .85rem;min-height:46px}
-input{background:#122029;border:1px solid #5b737d;color:var(--text);max-width:100%;margin-bottom:.8rem}input:not([type=date]){width:100%}#amount{font-size:1.7rem;font-variant-numeric:tabular-nums;max-width:24rem;display:block}
-button{border:1px solid transparent;background:var(--mint);color:#08231d;cursor:pointer;font-weight:740}button:hover{filter:brightness(.91)}
-button.secondary{color:var(--text);background:transparent;border-color:#53617f}a,summary{color:var(--mint)}
-:focus-visible{outline:3px solid var(--violet);outline-offset:3px}.inline,.heading{display:flex;align-items:end;gap:.65rem;flex-wrap:wrap}.heading{justify-content:space-between;align-items:start}.inline input{margin-bottom:0}
-.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:.8rem;margin-bottom:1rem}
-.metric{border:1px solid var(--line);background:#1b2b35;border-radius:1rem;padding:1rem 1.2rem;color:var(--muted)}.metric:first-child{background:linear-gradient(135deg,#24473d,#233344);border-color:#34766d}.metric strong{display:block;color:var(--text);font-size:clamp(1.6rem,4vw,2.4rem);letter-spacing:-.05em;margin:.2rem 0;font-variant-numeric:tabular-nums}
-.tablewrap{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:.75rem;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-size:.875rem}
-.error,.notice{border-radius:.6rem;padding:.8rem;background:#49263b;color:#ffe5ef}.notice{background:#183c37;color:#c5ffeb}
-summary{cursor:pointer;font-weight:650}.adjust{min-width:145px;margin-top:.7rem}.token{overflow-wrap:anywhere;user-select:all}
-#live-status{color:var(--muted);font-size:.9rem}#live-status::before{content:"";display:inline-block;width:.55rem;height:.55rem;background:var(--mint);border-radius:50%;margin-right:.5rem}#live-status[data-offline]::before{background:#fbbf83}
-select,textarea{font:inherit;background:#122029;border:1px solid #5b737d;color:var(--text);border-radius:.65rem;min-height:46px;padding:.65rem .85rem;max-width:100%}
-textarea{width:100%;resize:vertical}.customer-form{max-width:40rem}.customer-form input{margin-bottom:0}.errorlist{color:#ffd2df}.inline>div{max-width:100%}
-.button{display:inline-flex;align-items:center;min-height:46px;padding:.65rem .85rem;background:var(--mint);color:#08231d;font-weight:740;text-decoration:none;border-radius:.65rem}
-.muted,.pagination{color:var(--muted)}.pagination{margin-top:1rem}
-.chart-scroll{overflow:auto;padding:.1rem .25rem .65rem}.day-chart{display:flex;gap:.45rem;min-width:100%;width:max-content}.chart-day{flex:1;min-width:5rem;display:grid;grid-template-rows:auto 8rem auto;gap:.4rem;text-align:center;padding:.3rem;color:var(--muted);font-size:.875rem}
-.chart-value{color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}.day-track{display:flex;align-items:end;justify-content:center;border-bottom:1px solid var(--line);background:repeating-linear-gradient(to top,#ffffff12 0 1px,transparent 1px 25%)}.day-bar{height:var(--pct);width:60%;max-width:3rem;border-radius:.35rem .35rem 0 0;background:linear-gradient(180deg,var(--mint),#3875a5)}
-.team-chart{list-style:none;padding:0;display:grid;gap:1rem}.team-track{background:#090c17;height:.65rem;border-radius:.35rem;margin-top:.35rem}.team-fill{height:100%;border-radius:inherit;background:linear-gradient(90deg,#7e6be2,var(--mint))}
-.catalog-picks{border:0;padding:0;margin:0 0 1rem}.catalog-picks legend{font-weight:650;margin-bottom:.6rem}
-.catalog-options{display:flex;flex-wrap:wrap;gap:.55rem}.catalog-options label{position:relative;margin:0;cursor:pointer}
-.catalog-options input[type=radio]{position:absolute;width:1px;height:1px;min-height:0;opacity:0;inset:0}
-.catalog-options span{display:inline-flex;align-items:center;gap:.55rem;min-height:46px;padding:.55rem .75rem;border:1px solid #53617f;border-radius:.65rem}
-.catalog-options input:checked+span{border-color:var(--mint);background:#123a38}.catalog-options input:focus-visible+span{outline:3px solid var(--violet)}
-.customer-form input[type=checkbox]{width:1.25rem;min-height:1.25rem;vertical-align:middle}
-.loyalty-points{display:flex;gap:.45rem;margin-bottom:1rem}.loyalty-points span{width:24px;height:24px;border:1px solid var(--mint);border-radius:50%}.loyalty-points .used{background:var(--mint)}
-.loyalty-print{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;width:min(100%,36rem);background:#fff;color:#131827}
-.loyalty-print img{display:block;width:min(172px,100%);height:auto}.loyalty-print p{margin-bottom:.55rem}.loyalty-brand{font-weight:750;color:#1a6756}
-@media print{body{background:#fff;color:#000}header,.loyalty-private{display:none!important}.loyalty-print{border:1px solid #222;break-inside:avoid;width:95mm;padding:4mm;flex-wrap:nowrap}.loyalty-print img{width:31mm}main{padding:0}}
-.crm-hero{position:relative;background:radial-gradient(ellipse at 92% 3%,#3b3854 0,transparent 58%),linear-gradient(145deg,#26483f,#253642 55%);border-color:#3c4f6c}
-.crm-hero h1{margin-bottom:.55rem}.crm-hero p{color:#c3cee9}.crm-actions{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
-.crm-actions form{margin:0}.button-outline{background:#12192c;color:var(--text);border:1px solid #53617f}.crm-status{color:var(--mint);font-weight:680}
-.crm-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:1px;padding:1px;border-radius:.9rem;overflow:hidden;background:#40526a;margin-top:1.75rem}
-.crm-stats>div{background:#20323c;padding:1rem;color:#c3cee9}.crm-stats strong{display:block;color:var(--text);font-size:clamp(1.7rem,5vw,2.4rem);font-variant-numeric:tabular-nums}
-.loyalty-balance{margin:1rem 0 1.4rem}.loyalty-balance strong{display:block;color:var(--mint);font-size:clamp(2rem,7vw,3rem);margin-bottom:.45rem;letter-spacing:-.04em}
-.loyalty-balance .loyalty-points{gap:.65rem}.loyalty-balance .loyalty-points span{width:clamp(23px,6vw,32px);height:clamp(23px,6vw,32px)}
-.scan-primary,.crm-actions .button:not(.button-outline){background:linear-gradient(110deg,#93dbbd,#b9eee0);color:#08231d;box-shadow:0 6px 20px #4cd4a927}
-@media(max-width:550px){.crm-hero .heading{display:block}.crm-actions{margin-top:.7rem}.crm-stats{margin-top:1.2rem}}
-.quick-amounts,.quick-payments{display:flex;gap:.45rem;flex-wrap:wrap;margin:.1rem 0 .7rem}.quick-amounts button,.quick-payments button{min-height:40px;padding:.4rem .8rem}.quick-amounts button[aria-pressed=true],.quick-payments button[aria-pressed=true]{border-color:var(--mint);background:#263f3c;color:var(--text)}
-</style>
+{% include 'components/styles.html' %}
 </head>
 <body>
+<div class="app-shell{% if user.is_authenticated %} is-signed-in{% endif %}">
 {% include 'components/navigation.html' %}
+<div class="workspace">
+{% include 'components/topbar.html' %}
 <main>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 {% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
@@ -143,7 +81,7 @@ textarea{width:100%;resize:vertical}.customer-form{max-width:40rem}.customer-for
 {% if account.is_active %}<button class="secondary" name="action" value="disable">Désactiver</button>{% else %}<button class="secondary" name="action" value="invite">Créer un nouveau lien d’invitation</button>{% endif %}</form></td></tr>{% empty %}<tr><td colspan="4">Aucun compte coiffeur.</td></tr>{% endfor %}</tbody></table></section>
 {% elif page == 'dashboard' %}
 {% if user.is_staff %}
-<section><div class="heading"><h1>Recettes du salon</h1><span id="live-status" role="status">Synchronisation…</span></div><form class="inline" method="get" action="/"><div><label for="date">Journée</label><input id="date" name="date" type="date" value="{{ date }}" required></div><button>Afficher</button></form></section>
+{% include 'management/dashboard.html' %}
 {% else %}
 <section><h1>Enregistrer une prestation</h1>
 {% if request.GET.saved == "1" %}<p class="notice" role="status">Prestation enregistrée.</p>{% endif %}
@@ -167,8 +105,13 @@ textarea{width:100%;resize:vertical}.customer-form{max-width:40rem}.customer-for
 {% for value, label in payment_methods %}{% if value != "unknown" %}<option value="{{ value }}"{% if entry_data.payment_method == value %} selected{% endif %}>{{ label }}</option>{% endif %}{% endfor %}
 </select><div class="quick-payments" aria-label="Paiement rapide"><button type="button" class="secondary payment-preset" data-method="card">Carte</button><button type="button" class="secondary payment-preset" data-method="cash">Espèces</button></div><div class="crm-actions"><button>Enregistrer la prestation</button><button name="next" value="loyalty" class="secondary">Enregistrer et scanner la carte</button></div></form></section>
 {% endif %}
-<div id="receipts"><div class="metrics"><div class="metric">Total encaissé<strong>{{ total }}</strong>{{ count }} prestation{{ count|pluralize }}</div>
+<div id="receipts">
+{% if user.is_staff %}
+{% include 'management/dashboard_insights.html' %}
+{% else %}
+<div class="metrics"><div class="metric">Total encaissé<strong>{{ total }}</strong>{{ count }} prestation{{ count|pluralize }}</div>
 {% for name, subtotal, num in totals %}<div class="metric">{{ name }}<strong>{{ subtotal }}</strong>{{ num }} prestation{{ num|pluralize }}</div>{% endfor %}</div>
+{% endif %}
 <section><h2>{% if user.is_staff %}Détail des encaissements{% else %}Mes prestations du jour{% endif %}</h2><div class="tablewrap"><table><thead><tr><th>Heure</th>{% if user.is_staff %}<th>Coiffeur</th>{% endif %}<th>Prestation</th><th>Montant</th><th>Mode</th>{% if user.is_staff %}<th>Suivi</th>{% endif %}</tr></thead><tbody>
 {% for entry, formatted, edits in rows %}<tr><td>{{ entry.created|date:"H:i" }}</td>{% if user.is_staff %}<td>{{ entry.stylist.first_name }}</td>{% endif %}<td>{{ entry.catalog_name|default:"Saisie libre" }}{% if user.is_staff and entry.price_note %}<br><small>{{ entry.price_note }}</small>{% endif %}</td>
 <td><strong>{{ formatted }}</strong></td><td>{{ entry.get_payment_method_display }}</td>{% if user.is_staff %}<td>
@@ -181,6 +124,8 @@ textarea{width:100%;resize:vertical}.customer-form{max-width:40rem}.customer-for
 </details></td>{% endif %}</tr>{% empty %}<tr><td colspan="{% if user.is_staff %}6{% else %}4{% endif %}">Aucune prestation enregistrée.</td></tr>{% endfor %}</tbody></table></div></section></div>
 {% endif %}
 </main>
+</div>
+</div>
 {% if user.is_authenticated and session_idle_seconds %}<script>
 const logoutForm = document.querySelector('#logout');
 const menus = [...document.querySelectorAll('.shell-menu')];

@@ -1,0 +1,20 @@
+<header class="topbar">
+  <a class="brand topbar-brand" href="/"{% if user.is_authenticated %} title="Retour à la page précédente" onclick="if (history.length > 1) { history.back(); return false; }"{% endif %}>
+    <span class="brand-mark">{% include 'components/icon.html' with icon="scissors" %}</span>
+    <span class="brand-word">Salon<span>Recettes</span></span>
+  </a>
+  {% if user.is_authenticated %}
+  <div class="breadcrumb"><span>Espace salon</span><span class="breadcrumb-separator" aria-hidden="true">/</span>
+    <strong>{% if page == 'dashboard' %}{% if user.is_staff %}Vue d’ensemble{% else %}Mes prestations{% endif %}{% elif page == 'customers' or page == 'customer' %}Clients{% elif page == 'loyalty_cards' or page == 'loyalty_card' or page == 'loyalty_scan' %}Fidélité{% elif page == 'analytics' %}Analyses{% elif page == 'reconciliation' %}Clôture de caisse{% elif page == 'catalog' %}Catalogue{% elif page == 'accounts' %}Équipe{% elif page == 'subscription' %}Abonnement{% else %}Mon compte{% endif %}</strong>
+  </div>
+  <details class="account-menu shell-menu">
+    <summary><span class="account-avatar" aria-hidden="true">{{ user.first_name|default:user.email|first|upper }}</span>
+      <span class="account-label"><strong>{{ user.first_name|default:user.email }}</strong><small>{% if user.is_staff %}Gérant{% else %}Coiffeur{% endif %}</small></span><span class="menu-chevron" aria-hidden="true"></span>
+    </summary>
+    <div class="account-popover">
+      {% if user.is_staff %}<a href="{% url 'subscription' %}">{% include 'components/icon.html' with icon="card" %} Abonnement</a>{% endif %}
+      <form id="logout" method="post" action="/deconnexion/">{% csrf_token %}<button class="secondary">Changer de compte</button></form>
+    </div>
+  </details>
+  {% endif %}
+</header>
